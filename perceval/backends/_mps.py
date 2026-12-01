@@ -301,7 +301,7 @@ class MPSBackend(AStrongSimulationBackend):
                         for k2 in range(n2+1):
                             # of those (n1,n2) entering -> (k1,k2) combinations
                             outputs[k1 + k2, n_tot - (k1 + k2)] += comb(n1, k1) * comb(n2, k2) \
-                                                                * (u11**k1 * u12**(n1-k1) * u21**k2 * u22**(n2-k2)) \
+                                                                * (u11**k1 * u21**(n1-k1) * u12**k2 * u22**(n2-k2)) \
                                                                 * (np.sqrt(factorial(k1+k2) * factorial(n_tot-k1-k2)))
                 big_u[n1, n2, :] = outputs / (np.sqrt(factorial(n1) * factorial(n2)))
         return big_u
