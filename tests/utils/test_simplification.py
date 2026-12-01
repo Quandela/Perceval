@@ -28,6 +28,7 @@
 # SOFTWARE.
 
 import math
+import numpy as np
 
 import perceval as pcvl
 from perceval import Circuit
@@ -154,3 +155,32 @@ def test_PS_simp_remove_null_phase():
     # info on Parameter not lost after simplification
     param = c_simp.get_parameters()[0]
     assert param == phase
+
+
+def test_perm_simp_overlapping_components():
+    # Overlapping multi-mode components between PERMs must merge into a single sorted mode block
+    # without dropping modes (which previously caused invalid permutations or silent unitary corruption).
+    circuits = [
+        (Circuit(4)
+         .add(0, comp.PERM([1, 0, 3, 2]))
+         .add(1, comp.BS(theta=0.9))
+         .add(0, comp.BS(theta=1.3))
+         .add(0, comp.PERM([2, 3, 0, 1]))),
+        (Circuit(4)
+         .add(0, comp.PERM([2, 0, 3, 1]))
+         .add(2, comp.BS(theta=1.0))
+         .add(1, comp.BS(theta=0.7))
+         .add(0, comp.PERM([3, 0, 2, 1]))),
+        (Circuit(5)
+         .add(0, comp.PERM([3, 2, 0, 1, 4]))
+         .add(3, comp.BS.Ry(theta=1.0))
+         .add(2, comp.BS.Ry(theta=1.0))
+         .add(2, comp.BS.Ry(theta=1.0))
+         .add(0, comp.PERM([3, 0, 4, 2, 1]))),
+    ]
+    for c in circuits:
+        u_orig = np.asarray(c.compute_unitary(use_symbolic=False), dtype=complex)
+        for display in (False, True):
+            c_simp = simplify(c, display=display)
+            u_simp = np.asarray(c_simp.compute_unitary(use_symbolic=False), dtype=complex)
+            assert np.allclose(u_orig, u_simp, atol=1e-12)
