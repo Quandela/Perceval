@@ -47,32 +47,26 @@ def _count_total_delay(component_list: list) -> int:
 
 
 def _compute_depth(component_list: list, mode_count: int) -> int:
-    depth = 1
-    count_per_mode = [[0, {i}] for i in range(mode_count)]
+    max_delay = [0] * mode_count
     for r, c in component_list:
         if isinstance(c, TD):
             t = c.get_variables()["t"]
             assert not isinstance(t, str), "Delay parameter %s not set" % t
             if t != int(t):
                 raise NotImplementedError("Only round time delays are supported")
-            t = int(t)
-            r = r[0]
-            if not len(count_per_mode[r][1]) == 1:
-                cur_count = max(count_per_mode[i][0] for i in count_per_mode[r][1])
-                depth += cur_count
-                for mode in count_per_mode[r][1]:
-                    count_per_mode[mode][1] = {mode}
-                for i in range(mode_count):
-                    count_per_mode[i][0] = max(0, count_per_mode[i][0] - cur_count)
-            count_per_mode[r][0] += t
-
+            max_delay[r[0]] += int(t)
+        elif isinstance(c, PERM):
+            perm = c.perm_vector
+            r0 = r[0]
+            prev = [max_delay[r0 + i] for i in range(len(perm))]
+            for i, dst in enumerate(perm):
+                max_delay[r0 + dst] = prev[i]
         elif len(r) > 1:
-            set_r = set(r)
+            coupled_max = max(max_delay[mode] for mode in r)
             for mode in r:
-                count_per_mode[mode][1] |= set_r
+                max_delay[mode] = coupled_max
 
-    depth += max(count_per_mode[i][0] for i in range(mode_count))
-    return depth
+    return 1 + max(max_delay, default=0)
 
 
 class DelaySimulator(ASimulatorDecorator):

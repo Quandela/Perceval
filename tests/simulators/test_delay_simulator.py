@@ -161,3 +161,35 @@ def test_logical_selection():
 
     assert_bsd_close(theo_filtered, filtered)
     assert theo_perf == pytest.approx(perf)
+
+
+def test_delay_transitive_mode_coupling():
+    # TD(1)@0 -> BS.H(0,1) -> BS.H(1,2) -> TD(1)@2 -> BS.H(1,2) couples mode 0 to mode 2 transitively,
+    # requiring depth=3 (max accumulated delay = 2).
+    backend = SLOSBackend()
+    simulator = DelaySimulator(Simulator(backend))
+    input_circ = [
+        ((0,), TD(1)),
+        ((0, 1), BS.H()),
+        ((1, 2), BS.H()),
+        ((2,), TD(1)),
+        ((1, 2), BS.H()),
+    ]
+    simulator.set_circuit(input_circ)
+    assert simulator._depth == 3
+
+    res = simulator.probs(BasicState([1, 0, 0]))
+    mean_photons = sum(state.n * prob for state, prob in res.items())
+    assert mean_photons == pytest.approx(1.0)
+
+    expected = BSDistribution({
+        BasicState([0, 0, 0]): 3 / 16,
+        BasicState([1, 0, 0]): 3 / 8,
+        BasicState([0, 1, 0]): 1 / 8,
+        BasicState([0, 0, 1]): 1 / 8,
+        BasicState([1, 1, 0]): 1 / 16,
+        BasicState([1, 0, 1]): 1 / 16,
+        BasicState([0, 2, 0]): 1 / 32,
+        BasicState([0, 0, 2]): 1 / 32,
+    })
+    assert_bsd_close(res, expected)
