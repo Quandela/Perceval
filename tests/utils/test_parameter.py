@@ -166,6 +166,15 @@ def test_expression_caret_precedence():
     assert float(expression) == 5
 
 
+@pytest.mark.parametrize("name", [r"\phi", "ϕ"])
+def test_expression_preserves_symbol_name(name):
+    phi = Parameter(name)
+    expression = Expression(f"{name}**2 + {name}", {phi})
+    assert {symbol.name for symbol in expression.spv.free_symbols} == {name}
+    phi.set_value(2)
+    assert float(expression) == 6
+
+
 @pytest.mark.parametrize("text", ["theta[0]", "f(theta)"])
 def test_expression_rejects_unsupported_syntax(text):
     with pytest.raises(ValueError, match="not allowed"):
