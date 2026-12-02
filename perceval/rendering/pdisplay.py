@@ -28,6 +28,7 @@
 # SOFTWARE.
 import copy
 import os
+from numbers import Number
 
 from exqalibur import BSSamples
 from multipledispatch import dispatch
@@ -42,6 +43,7 @@ from .drawsvg_wrapper import DrawsvgWrapper
 from .circuit.create_renderer import RendererFactory
 from .circuit import DisplayConfig, ASkin
 from perceval.utils import BasicState, Matrix, simple_float, simple_complex, DensityMatrix, mlstr, ModeType, Encoding
+from perceval.utils._symbolic import parse_expression
 from perceval.utils.logging import get_logger, channel
 from perceval.utils.states import StateVector, BSCount, BSDistribution, SVDistribution
 from perceval.runtime import JobGroup, AProcessor, ExecutionGroup
@@ -216,10 +218,11 @@ def pdisplay_matrix(matrix: Matrix, precision: float = 1e-6, output_format: Form
     """
 
     def simp(value):
-        if isinstance(value, (complex, float, int, sp.Number)) or (isinstance(value, sp.Expr) and len(value.free_symbols) == 0):
+        if isinstance(value, Number) or (isinstance(value, sp.Expr) and not value.free_symbols):
             return simple_complex(complex(value), precision=precision)[1]
-        else:
-            return value.__repr__()
+        if isinstance(value, sp.Expr):
+            return repr(value)
+        raise TypeError("Matrix entries must be numeric or SymPy expressions")
 
     if output_format != Format.TEXT:
         marker = "$" if output_format == Format.HTML else ""
@@ -229,7 +232,7 @@ def pdisplay_matrix(matrix: Matrix, precision: float = 1e-6, output_format: Form
         for j in range(matrix.shape[0]):
             row = []
             for v in matrix[j, :]:
-                row.append(sp.S(simp(v)))
+                row.append(v if isinstance(v, sp.Expr) and v.free_symbols else parse_expression(simp(v)))
             rows.append(row)
         return marker + sp.latex(Matrix(rows, use_symbolic=True)) + marker
     if matrix.shape[0] == 1:

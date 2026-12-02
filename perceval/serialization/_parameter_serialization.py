@@ -26,7 +26,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-import sympy as sp
+from perceval.utils._symbolic import parse_expression
 from perceval.utils import Parameter, Expression
 from exqalibur.serialization import circuit_pb2 as pb
 
@@ -101,4 +101,4 @@ def deserialize_parameter(serial_param: pb.Parameter, known_params = None):
             for internal_serial_param in serial_param.expr_parameters:
                 internal_params.add(deserialize_parameter(internal_serial_param, known_params))
             return Expression(serial_param.name, internal_params)
-        return sp.S(serial_param.expression)
+        return parse_expression(serial_param.expression)
