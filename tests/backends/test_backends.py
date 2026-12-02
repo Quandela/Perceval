@@ -319,3 +319,27 @@ def test_probampli_iterator_cache(backend_name):
     assert len(b._cache_iterator) != 0
     b.set_circuit(Circuit(7).add(3, BS.H()))
     assert len(b._cache_iterator) == 0
+
+
+def test_mps_asymmetric_2mode_components():
+    # Asymmetric 2-mode unitaries (u[0, 1] != u[1, 0]) must match exact SLOS amplitudes & probabilities
+    circuits_and_inputs = [
+        (Circuit(2) // BS.Ry(theta=1.0), BasicState([1, 0])),
+        (Circuit(2) // BS.Ry(theta=1.0), BasicState([1, 1])),
+        (Circuit(2) // BS.Ry(theta=1.0) // (0, PS(0.5)) // BS.H(), BasicState([1, 0])),
+        (Circuit(2) // BS(theta=0.7, phi_tl=0.5, phi_tr=1.2) // BS.H(), BasicState([1, 1])),
+        (Circuit(3) // (0, BS.Ry(theta=1.0)) // (1, BS.H()) // (0, BS.Ry(theta=0.7)), BasicState([1, 1, 0])),
+    ]
+    for circuit, inp in circuits_and_inputs:
+        slos = SLOSBackend()
+        mps = MPSBackend(cutoff=20)
+        slos.set_circuit(circuit)
+        mps.set_circuit(circuit)
+        slos.set_input_state(inp)
+        mps.set_input_state(inp)
+        dist_slos = slos.prob_distribution()
+        dist_mps = mps.prob_distribution()
+        all_states = set(dist_slos.keys()) | set(dist_mps.keys())
+        for state in all_states:
+            assert mps.prob_amplitude(state) == pytest.approx(slos.prob_amplitude(state), abs=1e-9)
+            assert dist_mps[state] == pytest.approx(dist_slos[state], abs=1e-9)
