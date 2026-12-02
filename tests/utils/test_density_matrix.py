@@ -99,6 +99,18 @@ def test_density_matrix():
     assert (dm+dm).size == 2
 
 
+def test_from_svd_with_larger_fock_basis():
+    basis = FockBasis(2, 2)
+    left, right = BasicState([1, 0]), BasicState([0, 1])
+    dm = DensityMatrix.from_svd(left + 1j * right, index=basis)
+
+    amplitudes = np.zeros(len(basis), dtype=complex)
+    amplitudes[basis[left]] = 1 / np.sqrt(2)
+    amplitudes[basis[right]] = 1j / np.sqrt(2)
+    assert dm.index is basis
+    np.testing.assert_allclose(dm.mat.toarray(), np.outer(amplitudes, amplitudes.conj()))
+
+
 def test_density_matrix_to_svd():
 
     source = Source(.9)
