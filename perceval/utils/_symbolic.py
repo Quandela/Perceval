@@ -27,60 +27,86 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import ast
 import io
-import keyword
+import operator
+import re
 import tokenize
 
 import sympy as sp
+from sympy.parsing.sympy_parser import factorial_notation
 
 
 # Sympy functions that can be called from an expression string, and sympy constants that can appear in it
 _EXPRESSION_FUNCTIONS = frozenset({
     "Abs", "Max", "Min", "acos", "acosh", "arg", "asin", "asinh", "atan", "atan2", "atanh", "binomial", "ceiling",
-    "conjugate", "cos", "cosh", "exp", "factorial", "floor", "gamma", "im", "log", "loggamma", "re", "root", "sign",
+    "conjugate", "cos", "cosh", "exp", "factorial", "factorial2", "floor", "gamma", "im", "log", "loggamma", "re", "root", "sign",
     "sin", "sinh", "sqrt", "tan", "tanh"})
 _EXPRESSION_CONSTANTS = frozenset({"pi", "E", "I", "oo", "zoo", "nan", "EulerGamma", "GoldenRatio", "Catalan"})
-# Operators allowed in an expression string
-_EXPRESSION_OPERATORS = frozenset({"+", "-", "*", "/", "^", "**", "(", ")", ",", "!"})  # ".", "[", "{" not included
+_BINARY_OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+                     ast.Div: operator.truediv, ast.Pow: operator.pow}
+_UNARY_OPERATORS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_LATEX_SYMBOL = re.compile(r"\\[A-Za-z][A-Za-z0-9_]*")
+_MAX_EXPRESSION_LENGTH = 4096
+_MAX_EXPRESSION_DEPTH = 256
 
 
 def parse_expression(expression: str) -> sp.Expr:
-    """Parse an expression string that may come from an untrusted source (serialized circuit file, remote platform)
+    r"""Build a SymPy expression from arithmetic syntax, including symbols such as ``\phi``."""
+    if len(expression) > _MAX_EXPRESSION_LENGTH:
+        raise ValueError("Expression is too long")
 
-    `sympy.S` evaluates the string as Python code. The string is therefore first checked to be a plain arithmetic
-    expression: numbers, symbols, the operators of `_EXPRESSION_OPERATORS`, and calls to the sympy functions of
-    `_EXPRESSION_FUNCTIONS` or to undefined functions (a symbol applied to arguments). Anything else, in particular
-    attribute access, subscripts, string literals and keyword arguments, is refused.
+    source = expression.strip().replace("^", "**")
+    latex_symbols = {}
+    if "\\" in source:
+        prefix = "_latex_"
+        while prefix in source:
+            prefix += "_"
 
-    :param expression: the expression to parse
-    :return: the sympy expression
-    :raise ValueError: if the string is not a plain arithmetic expression
-    """
-    expression = expression.strip()
+        def replace_symbol(match: re.Match) -> str:
+            name = f"{prefix}{len(latex_symbols)}"
+            latex_symbols[name] = match[0]
+            return f" {name} "
+
+        source = _LATEX_SYMBOL.sub(replace_symbol, source).strip()
+
     try:
-        tokens = list(tokenize.generate_tokens(io.StringIO(expression).readline))
-    except (tokenize.TokenError, SyntaxError) as err:
-        raise ValueError(f"invalid expression {expression!r}: {err}") from err
-    for i, tok in enumerate(tokens):
-        tok_type, tok_string = tok.type, tok.string
-        if tok_type == tokenize.ENDMARKER or (tok_type in (tokenize.NEWLINE, tokenize.NL) and tok_string == ""):
-            continue
-        if tok_type == tokenize.NAME:
-            next_tok = tokens[i + 1] if i + 1 < len(tokens) else None
-            is_call = next_tok is not None and next_tok.type == tokenize.OP and next_tok.string == "("
-            if is_call:
-                if tok_string not in _EXPRESSION_FUNCTIONS:
-                    raise ValueError(f"{tok_string!r} function is not allowed in expression {expression!r}")
+        if "!" in source:
+            tokens = [(token.type, token.string) for token in tokenize.generate_tokens(io.StringIO(source).readline)]
+            source = tokenize.untokenize(factorial_notation(tokens, {}, {})).strip()
+        tree = ast.parse(source, mode="eval")
+    except (SyntaxError, RecursionError, tokenize.TokenError) as err:
+        raise ValueError(f"Syntax is not allowed in expression {expression!r}") from err
 
-            else:
-                # We don't want to reject variable names, so we also check that it's not a sympy reserved name
-                if tok_string.startswith("_") or keyword.iskeyword(tok_string) or \
-                        tok_string not in _EXPRESSION_CONSTANTS and hasattr(sp, tok_string):
-                    raise ValueError(f"{tok_string!r} is not allowed in expression {expression!r}")
+    def build(node: ast.expr, depth: int) -> sp.Expr:
+        if depth > _MAX_EXPRESSION_DEPTH:
+            raise ValueError("Expression is nested too deeply")
+        if isinstance(node, ast.Constant):
+            if type(node.value) is int:
+                return sp.Integer(node.value)
+            if type(node.value) in (float, complex):
+                literal = ast.get_source_segment(source, node).replace("_", "")
+                if type(node.value) is float:
+                    return sp.Float(literal)
+                coefficient = literal[:-1]
+                number = sp.Integer(coefficient) if coefficient.isdecimal() else sp.Float(coefficient)
+                return number * sp.I
+        if isinstance(node, ast.Name):
+            name = ast.get_source_segment(source, node)
+            if name in latex_symbols:
+                return sp.Symbol(latex_symbols[name])
+            if name in _EXPRESSION_CONSTANTS:
+                return getattr(sp, name)
+            if not name.startswith("_") and not hasattr(sp, name):
+                return sp.Symbol(name)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPERATORS:
+            return _UNARY_OPERATORS[type(node.op)](build(node.operand, depth + 1))
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPERATORS:
+            return _BINARY_OPERATORS[type(node.op)](build(node.left, depth + 1), build(node.right, depth + 1))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+            name = ast.get_source_segment(source, node.func)
+            if name in _EXPRESSION_FUNCTIONS:
+                return getattr(sp, name)(*(build(arg, depth + 1) for arg in node.args))
+        raise ValueError(f"Syntax is not allowed in expression {expression!r}")
 
-        elif tok_type == tokenize.OP:
-            if tok_string not in _EXPRESSION_OPERATORS:
-                raise ValueError(f"operator {tok_string!r} is not allowed in expression {expression!r}")
-        elif tok_type != tokenize.NUMBER:
-            raise ValueError(f"invalid expression {expression!r}")
-    return sp.S(expression)
+    return build(tree.body, 0)

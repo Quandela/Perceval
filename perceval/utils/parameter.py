@@ -326,10 +326,9 @@ class Expression(Parameter):
         """Updates Expression with respect to any changes made to parent Parameters"""
         if any(not param.defined for param in self._params):
             raise ValueError("Expression is symbolic, cannot compute its numerical value")
-        # expression = self.spv
-        # values = {param.name: param.spv for param in self._params}
-        # return float(expression.subs({symbol: values[symbol.name] for symbol in expression.free_symbols}))
-        return float(self.spv.subs({param.name: param._value for param in self._params}))
+        expression = self.spv
+        values = {param.name: param._value for param in self._params}
+        return float(expression.subs({symbol: values[symbol.name] for symbol in expression.free_symbols}))
 
     @property
     def parameters(self) -> list[Parameter]:

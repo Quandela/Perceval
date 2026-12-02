@@ -84,9 +84,10 @@ def test_symbol_serialization():
 
 
 @pytest.mark.parametrize("has_subparameters", [False, True])
-def test_deserialize_parameter_rejects_unsupported_syntax(has_subparameters):
+@pytest.mark.parametrize("text", ["theta[0]", "theta, 1"])
+def test_deserialize_parameter_rejects_unsupported_syntax(has_subparameters, text):
     # We instantiate directly a protobuf class since Parameter constructor doesn't allow this syntax
-    parameter = pb.Parameter(name="theta[0]", expression="theta[0]")
+    parameter = pb.Parameter(name=text, expression=text)
     if has_subparameters:
         parameter.expr_parameters.add(symbol="theta")
     with pytest.raises(ValueError, match="not allowed"):
