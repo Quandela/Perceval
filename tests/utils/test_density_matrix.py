@@ -31,6 +31,7 @@ import math
 import pytest
 
 import numpy as np
+from scipy.sparse import csr_array
 
 from perceval import BasicState, Source, SVDistribution, Matrix, Simulator, \
                       Unitary, Circuit, SLOSBackend
@@ -114,6 +115,23 @@ def test_density_matrix_to_svd():
     tensor_svd_back = (dm1*dm2).to_svd()
     assert len(svd1_back) == len(svd1)
     assert len(tensor_svd_back) == len(tensor_svd)
+
+
+@pytest.mark.parametrize("as_matrix", [np.array, csr_array])
+def test_density_matrix_complex_projector(as_matrix):
+    state = np.array([1, 1j]) / np.sqrt(2)
+    projector = np.outer(state, state.conj())
+    dm = DensityMatrix(as_matrix(projector), m=1, n_max=1)
+    np.testing.assert_allclose(dm.mat.toarray(), projector)
+
+
+@pytest.mark.parametrize("matrix", [
+    [[0.5, 0.5j], [0.5j, 0.5]],
+    [[0.5 + 0.1j, 0], [0, 0.5 - 0.1j]],
+])
+def test_density_matrix_rejects_non_hermitian(matrix):
+    with pytest.raises(AssertionError, match="Hermitian"):
+        DensityMatrix(np.array(matrix), m=1, n_max=1)
 
 
 def test_density_matrix_array_constructor():
