@@ -37,6 +37,7 @@ from requests.exceptions import HTTPError, ConnectionError
 from perceval.serialization import deserialize
 from perceval.serialization._serialized_containers import make_serialized, SerializedDict
 from perceval.utils.logging import get_logger, channel
+from perceval.utils import ConversionHelper
 
 from .job import Job
 from ..execution_status import JobStatus, RunningStatus
@@ -338,20 +339,18 @@ class RemoteJob(Job):
             return self._results
         if "job_context" in self._results and 'result_mapping' in self._results["job_context"]:
             path_parts = self._results["job_context"]["result_mapping"]
-            get_logger().info(f"Converting job {self._id} results with {path_parts[1]}", channel.general)
-            module = __import__(path_parts[0], fromlist=path_parts[1])
-            result_mapping_function = getattr(module, path_parts[1])
+            get_logger().info(f"Converting job {self._id} results with {path_parts[1]!r}", channel.general)
+            target = path_parts[1].split("_to_")[1]
             # retrieve delta parameters from the response
             self._delta_parameters = self._results["job_context"].get(
                 "mapping_delta_parameters", {})
             if "results_list" in self._results:
                 for res in self._results["results_list"]:
                     mapping_args = {key: res["iteration"].get(key, val) for key, val in self._delta_parameters.items()}
-
-                    res["results"] = result_mapping_function(res['results'], **mapping_args)
+                    res["results"] = ConversionHelper.convert_to(target, res['results'], **mapping_args)
             else:
-                self._results["results"] = result_mapping_function(
-                    self._results["results"], **self._delta_parameters)
+                self._results["results"] = ConversionHelper.convert_to(
+                    target, self._results["results"], **self._delta_parameters)
         return self._results
 
     def __str__(self):

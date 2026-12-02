@@ -38,7 +38,7 @@ from perceval.utils.constants import KEY_JOB_NAME, KEY_JOB_CONTEXT, KEY_RESULT_M
     KEY_MAPPING_PARAMETERS, KEY_RESULTS_LIST, KEY_ITERATION, KEY_RESULTS, KEY_PLATFORM_NAME, KEY_JOB_GROUP_NAME, \
     KEY_COMMAND, KEY_MAX_SHOTS, KEY_MAX_SAMPLES, KEY_GLOBAL_PERF, KEY_PHYSICAL_PERF, KEY_LOGICAL_PERF, PERFS_KEY
 from perceval.utils.logging import channel, get_logger
-
+from perceval.utils import ConversionHelper
 from perceval.runtime import ExecutionStatus, RunningStatus, Command, PlatformSpecs, PayloadUpdater, PayloadGenerator, \
     CommunicationLayer, CommandFactory
 
@@ -155,17 +155,16 @@ class RPCBasedCommunicationLayer(CommunicationLayer):
         # TODO: remove (deprecated since 1.3, old return format)
         if KEY_JOB_CONTEXT in results and KEY_RESULT_MAPPING in results[KEY_JOB_CONTEXT]:
             path_parts = results[KEY_JOB_CONTEXT][KEY_RESULT_MAPPING]
-            get_logger().info(f"Converting job {remote_id} results with {path_parts[1]}", channel.general)
-            module = __import__(path_parts[0], fromlist=path_parts[1])
-            result_mapping_function = getattr(module, path_parts[1])
+            get_logger().info(f"Converting job {remote_id} results with {path_parts[1]!r}", channel.general)
+            target = path_parts[1].split("_to_")[1]
             # retrieve delta parameters from the response
             delta_parameters = results[KEY_JOB_CONTEXT].get(KEY_MAPPING_PARAMETERS, {})
             if KEY_RESULTS_LIST in results:
                 for res in results[KEY_RESULTS_LIST]:
                     mapping_args = {key: res[KEY_ITERATION].get(key, val) for key, val in delta_parameters.items()}
-                    res[KEY_RESULTS] = result_mapping_function(res[KEY_RESULTS], **mapping_args)
+                    res[KEY_RESULTS] = ConversionHelper.convert_to(target, res[KEY_RESULTS], **mapping_args)
             else:
-                results[KEY_RESULTS] = result_mapping_function(results[KEY_RESULTS], **delta_parameters)
+                results[KEY_RESULTS] = ConversionHelper.convert_to(target, results[KEY_RESULTS], **delta_parameters)
 
         if KEY_GLOBAL_PERF not in results and KEY_PHYSICAL_PERF in results and KEY_LOGICAL_PERF in results:
             results[KEY_GLOBAL_PERF] = results[KEY_PHYSICAL_PERF] * results[KEY_LOGICAL_PERF]
