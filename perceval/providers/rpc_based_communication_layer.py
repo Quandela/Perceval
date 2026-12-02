@@ -156,7 +156,7 @@ class RPCBasedCommunicationLayer(CommunicationLayer):
         if KEY_JOB_CONTEXT in results and KEY_RESULT_MAPPING in results[KEY_JOB_CONTEXT]:
             path_parts = results[KEY_JOB_CONTEXT][KEY_RESULT_MAPPING]
             get_logger().info(f"Converting job {remote_id} results with {path_parts[1]!r}", channel.general)
-            target = path_parts[1].split("_to_")[1]
+            target = path_parts[1].split("_to_")[1]  # Comes from Sampler._METHOD_MAPPING
             # retrieve delta parameters from the response
             delta_parameters = results[KEY_JOB_CONTEXT].get(KEY_MAPPING_PARAMETERS, {})
             if KEY_RESULTS_LIST in results:

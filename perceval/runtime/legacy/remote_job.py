@@ -340,7 +340,7 @@ class RemoteJob(Job):
         if "job_context" in self._results and 'result_mapping' in self._results["job_context"]:
             path_parts = self._results["job_context"]["result_mapping"]
             get_logger().info(f"Converting job {self._id} results with {path_parts[1]!r}", channel.general)
-            target = path_parts[1].split("_to_")[1]
+            target = path_parts[1].split("_to_")[1]  # Comes from Sampler._METHOD_MAPPING
             # retrieve delta parameters from the response
             self._delta_parameters = self._results["job_context"].get(
                 "mapping_delta_parameters", {})

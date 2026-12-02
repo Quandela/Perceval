@@ -59,6 +59,7 @@ class Sampler(AAlgorithm):
     # Absolute maximum of samples for local sampling simulation (should be thresholded by a max_shot value)
     SAMPLES_MAX_COUNT = int(1e8)
     _METHOD_MAPPING = {
+        # Methods names must match ConversionHelper._METHOD_MAPPING keys
         'probs': {'sample_count': sample_count_to_probs, 'samples': samples_to_probs},
         'sample_count': {'probs': probs_to_sample_count, 'samples': samples_to_sample_count},
         'samples': {'probs': probs_to_samples, 'sample_count': sample_count_to_samples}
