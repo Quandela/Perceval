@@ -30,9 +30,10 @@
 import pytest
 import numpy as np
 
-from perceval import SimulatedComputer, Experiment
-from perceval.components import catalog, BS
-from perceval.algorithm import ProcessTomographyMLE, StateTomographyMLE
+from perceval import SimulatedComputer, Experiment, NoiseModel
+from perceval.components import catalog, BS, PauliEigenStateType
+from perceval.algorithm import ProcessTomographyMLE, StateTomographyMLE, StateTomography
+from perceval.algorithm.tomography.tomography_mle import TomographyMLE
 from perceval.algorithm.tomography.tomography_utils import process_fidelity, is_physical
 from perceval.runtime import Processor
 
@@ -91,3 +92,58 @@ def test_chi_cnot_from_mle_is_physical():
     assert res['Trace=1'] is True  # if Chi has Trace = 1
     assert res['Hermitian'] is True  # if Chi is Hermitian
     assert res['Completely Positive'] is True  # if input Chi is Completely Positive
+
+
+def test_one_qubit_process_gradient():
+    process = ProcessTomographyMLE(SimulatedComputer("SLOS"), Experiment(BS.Ry(0.7)))
+    choi = np.eye(4) / 4
+    direction = np.diag([1., -1., -1., 1.])
+    h = 1e-6
+    derivative = (process._log_likelihood_func(choi + h * direction)
+                  - process._log_likelihood_func(choi - h * direction)) / (2 * h)
+    assert np.vdot(process._grad_log_likelihood_func(choi), direction).real == pytest.approx(derivative)
+
+
+def test_one_qubit_process_reconstruction():
+    gate = BS.H()
+    process = ProcessTomographyMLE(SimulatedComputer("SLOS"), Experiment(gate))
+    assert np.trace(process._guess_choi_matrix) == pytest.approx(1)
+    ideal = process.chi_target(np.asarray(gate.compute_unitary()))
+    assert process_fidelity(process.chi_matrix(), ideal) == pytest.approx(1, abs=1e-4)
+
+
+@pytest.mark.parametrize("indistinguishability, rate", [(0.7, 0.05), (0.7, 1), (0.9998, 1), (0.99995, 1)])
+def test_noisy_bell_reconstruction(indistinguishability, rate, monkeypatch):
+    # Fail promptly if backtracking ever starts retrying a stale condition again.
+    project = TomographyMLE._proj
+    remaining_projections = iter(range(8192))
+
+    def bounded_projection(matrix):
+        assert next(remaining_projections, None) is not None, "backtracking did not terminate"
+        return project(matrix)
+
+    monkeypatch.setattr(TomographyMLE, "_proj", staticmethod(bounded_projection))
+    experiment = Experiment(4, noise=NoiseModel(indistinguishability=indistinguishability))
+    experiment.add(0, BS.H())
+    experiment.add(0, catalog["postprocessed cnot"].build_experiment())
+    computer = SimulatedComputer("SLOS")
+    linear = StateTomography(computer, experiment).perform_state_tomography([PauliEigenStateType.Zm] * 2)
+    linear /= np.trace(linear)
+    rho = StateTomographyMLE(computer, experiment, init_learn_rate=rate).state_tomography_density_matrix()
+    assert np.trace(rho) == pytest.approx(1, abs=1e-10)
+    np.testing.assert_allclose(rho, rho.conj().T, atol=1e-10, rtol=0)
+    assert np.linalg.eigvalsh(rho).min() >= -1e-10
+    np.testing.assert_allclose(rho, linear, atol=2e-4, rtol=0)
+
+
+def test_project_spectrum_with_large_offset():
+    # Adding a multiple of the identity preserves the nearest trace-one matrix.
+    matrix = np.diag([1e20, 1e20, 0.])
+    np.testing.assert_allclose(TomographyMLE._proj(matrix), np.diag([0.5, 0.5, 0.]))
+
+
+def test_state_likelihood_at_zero_probability():
+    tomography = StateTomographyMLE(SimulatedComputer("SLOS"), Experiment(2))
+    # A zero count contributes zero. An observed but impossible outcome has infinite loss.
+    assert np.isfinite(tomography._log_likelihood_func(np.diag([1., 0.])))
+    assert tomography._log_likelihood_func(np.diag([0., 1.])) == np.inf

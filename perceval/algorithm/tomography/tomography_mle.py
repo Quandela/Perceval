@@ -28,12 +28,10 @@
 # SOFTWARE.
 
 from abc import abstractmethod
-import copy
 import numpy as np
 from scipy.linalg import sqrtm
 
 from perceval.utils import BasicState
-from perceval.utils.algorithms.norm import frobenius_inner_product
 from perceval.components import (PauliType, PauliEigenStateType, get_pauli_eigenvector_matrix,
     get_pauli_eigenvectors, Experiment)
 from perceval.runtime import AComputer
@@ -72,21 +70,37 @@ class TomographyMLE(AAlgorithm, metaclass=ProcessorCompatibilityMeta):
         # param decelerate_factor: Decreases the learning rate for a slower descent with a value in range (0,1)
         self.init_learn_rate = kwargs.get('init_learn_rate', 1)
         # param init_learn_rate: initial learning rate
-        self.max_iterations = kwargs.get('max_iterations', 100)
+        self.max_iterations = kwargs.get('max_iterations', 500)
         # :param max_iterations: maximum number of iterations
         self.convergence_precision = kwargs.get('convergence_precision', 1e-10)
-        # precision for convergence of the algorithm
+        # tolerance on the negative log-likelihood optimality gap
 
     _LOGICAL0 = BasicState([1, 0])
     _LOGICAL1 = BasicState([0, 1])
 
     @abstractmethod
-    def _log_likelihood_func(self, *args, **kwargs) -> float:
-        pass
+    def _probabilities(self, quantum_map: np.ndarray) -> np.ndarray:
+        """Apply the linear measurement map to a state or normalized Choi matrix."""
 
     @abstractmethod
-    def _grad_log_likelihood_func(self, *args, **kwargs) -> np.ndarray:
-        pass
+    def _adjoint(self, weights: np.ndarray) -> np.ndarray:
+        """Apply the adjoint measurement map to one real weight per outcome."""
+
+    def _negative_log_likelihood(self, probabilities: np.ndarray) -> float:
+        observed = self._data_function > 0
+        p = probabilities[observed]
+        if np.any(p <= 0):
+            return np.inf
+        return -np.dot(self._data_function[observed], np.log(p))
+
+    def _log_likelihood_func(self, quantum_map: np.ndarray) -> float:
+        return self._negative_log_likelihood(self._probabilities(quantum_map))
+
+    def _grad_log_likelihood_func(self, quantum_map: np.ndarray) -> np.ndarray:
+        # For p = A(rho), the negative log-likelihood gradient is -A*(f / p).
+        p = self._probabilities(quantum_map)
+        weights = np.divide(self._data_function, p, out=np.zeros_like(p), where=self._data_function > 0)
+        return -self._adjoint(weights)
 
     @abstractmethod
     def _povm_data(self):
@@ -169,84 +183,83 @@ class TomographyMLE(AAlgorithm, metaclass=ProcessorCompatibilityMeta):
         return input_basis
 
     @staticmethod
-    def _proj_simplex(eigenvalues: list) -> list:
-        # Projects a given real eigen-spectra (sorted in descending order) on positive elements with their sum equal to 1
-        u = 0
-        for j in range(1, len(eigenvalues) + 1):
-            x = eigenvalues[j - 1] - (1 / j) * (sum(eigenvalues[:j]) - 1)
-            if x > 0:
-                u = j
-        if u == 0:
-            w = 0
-        else:
-            w = (1 / u) * (sum(eigenvalues[:u]) - 1)
-
-        return [max(lambda_i - w, 0) for lambda_i in eigenvalues]
-
-    @staticmethod
     def _proj(h_matrix: np.ndarray) -> np.ndarray:
-        # Projects a given hermitian matrix on the cone of positive semi-definite trace=1 matrices
-        eigenvalues, eigenvectors = np.linalg.eigh(h_matrix)
-        L = TomographyMLE._proj_simplex(np.flip(eigenvalues))
-        L.reverse()
-        x_0 = _state_to_dens_matrix(np.transpose([eigenvectors[:, 0]]))
-        x = (L[0] / np.trace(x_0)) * x_0
-
-        for i in range(1, len(eigenvalues)):
-            x_i = _state_to_dens_matrix(np.transpose([eigenvectors[:, i]]))
-            x += (L[i] / np.trace(x_i)) * x_i
-        return x
+        # Euclidean projection of the eigenvalues onto the probability simplex (Appendix C.1).
+        values, vectors = np.linalg.eigh(h_matrix)
+        # The projection is translation invariant. Subtract the maximum before
+        # finding the threshold so a large leading eigenvalue cannot swallow the unit trace.
+        # Eigenvalues more than one below the maximum cannot enter the active set.
+        values = np.maximum(values - values[-1], -1.0)
+        descending = values[::-1]
+        thresholds = (np.cumsum(descending) - 1) / np.arange(1, len(values) + 1)
+        threshold = thresholds[descending > thresholds][-1]
+        return (vectors * np.maximum(values - threshold, 0)) @ vectors.conj().T
 
     def _perform_mle_tomography(self, init_guess_quantum_map: np.ndarray) -> np.ndarray:
-
-        # Accelerated Projected Gradient descent algorithm which takes an input guess and
-        # uses measurements to reconstruct quantum maps (state or process) using MLE for Quantum Tomography
-        # ref: https://doi.org/10.48550/arXiv.1609.07881
-        #
-        # param init_guess_quantum_map: an initial guess for the quantum map
-
-        guess_quantum_map = copy.deepcopy(init_guess_quantum_map)
-        init_quantum_map = copy.deepcopy(init_guess_quantum_map)
-
+        # APG with adaptive restart, Shang, Zhang & Ng (2017), doi:10.1103/PhysRevA.95.062336.
+        current = extrapolated = init_guess_quantum_map
         theta = 1
-        ith_learn_rate = self.init_learn_rate  # initializing the learning rate of the algorithm
+        step = self.init_learn_rate
+        if not np.isfinite(step) or step <= 0 or not 0 < self.decelerate_factor < 1:
+            raise ValueError("APG requires a finite positive learning rate and 0 < decelerate_factor < 1")
 
-        log_f_guess_quantum_map = self._log_likelihood_func(guess_quantum_map)
-        grad_log_f_guess_quantum_map = self._grad_log_likelihood_func(guess_quantum_map)
+        observed = self._data_function > 0
+        min_fraction = 0.01
+        current_probs = self._probabilities(current)
+        current_value = self._negative_log_likelihood(current_probs)
+        for iteration in range(self.max_iterations):
+            probs = self._probabilities(extrapolated)
+            # Fraction-to-boundary safeguard: a roundoff-sized positive probability
+            # for an observed outcome can make the next likelihood gradient enormous.
+            if np.any(probs[observed] <= min_fraction * current_probs[observed]):
+                extrapolated, theta = current, 1
+                probs = current_probs
+            value = self._negative_log_likelihood(probs)
+            gradient = self._grad_log_likelihood_func(extrapolated)
 
-        for _ in range(self.max_iterations):
-            ith_quantum_map = self._proj(guess_quantum_map - ith_learn_rate * grad_log_f_guess_quantum_map)
+            # Minimize the tangent plane over trace-one PSD matrices. Its minimum
+            # is a lower bound on the optimum even when the extrapolate is not PSD.
+            lower_bound = value - np.vdot(gradient, extrapolated).real + np.linalg.eigvalsh(gradient)[0]
+            if current_value - lower_bound <= self.convergence_precision:
+                return current
 
-            delta_i = ith_quantum_map - guess_quantum_map  # difference between current and target
+            last_step = step
+            if iteration:
+                step *= 1.1  # Try increasing the accepted step again (Appendix C.3).
 
-            log_f_ith_quantum_map = self._log_likelihood_func(ith_quantum_map)
+            for _ in range(128):
+                candidate = self._proj(extrapolated - step * gradient)
+                delta = candidate - extrapolated
+                candidate_probs = self._probabilities(candidate)
+                candidate_value = self._negative_log_likelihood(candidate_probs)
+                if (not np.isfinite(candidate_value)
+                        or np.any(candidate_probs[observed] < min_fraction * probs[observed])):
+                    step *= min(0.5, self.decelerate_factor)
+                    continue
 
-            frob_prod_grad_log_f_delta = frobenius_inner_product(grad_log_f_guess_quantum_map, delta_i)
-
-            norm_delta_i = (1 / (2 * ith_learn_rate)) * np.linalg.norm(delta_i, ord='fro') ** 2
-
-
-            while log_f_ith_quantum_map > (log_f_guess_quantum_map + frob_prod_grad_log_f_delta + norm_delta_i):
-                ith_learn_rate *= self.decelerate_factor
-                ith_quantum_map = TomographyMLE._proj(guess_quantum_map - ith_learn_rate * grad_log_f_guess_quantum_map)
-                delta_i = ith_quantum_map - guess_quantum_map
-
-            delta_i_hat = ith_quantum_map - init_quantum_map
-
-            if frobenius_inner_product(delta_i, delta_i_hat) < 0:
-                # Restart by re-initializing guess maps
-                ith_quantum_map, guess_quantum_map, theta = init_quantum_map, init_quantum_map, 1
+                # Check the quadratic upper bound, then use its curvature estimate
+                # to reduce an over-large trial step (Shang et al., qse_apg.m).
+                remainder = (candidate_value - value) - np.vdot(gradient, delta).real
+                quadratic = 0.5 * np.vdot(delta, delta).real
+                if remainder <= quadratic / step + np.spacing(abs(value)):
+                    break
+                step = min(step * self.decelerate_factor, quadratic / remainder)
             else:
-                # Accelerate the algorithm in the next iteration
-                theta, guess_quantum_map = (1 + np.sqrt(1 + 4 * theta ** 2)) / 2, ith_quantum_map + delta_i_hat * (theta - 1) / (
-                            (1 + np.sqrt(1 + 4 * theta ** 2)) / 2)
+                # The extrapolate need not be PSD. Retry from the last feasible iterate.
+                if theta == 1:
+                    raise RuntimeError("APG line search could not find a valid step")
+                extrapolated, theta, step = current, 1, last_step
+                continue
 
-            if np.abs(log_f_ith_quantum_map - self._log_likelihood_func(init_quantum_map)) < self.convergence_precision:
-                break
-
-            init_quantum_map = ith_quantum_map
-
-        return ith_quantum_map
+            movement = candidate - current
+            if np.vdot(delta, movement).real < 0:
+                extrapolated, theta = current, 1
+                continue
+            theta_hat = theta if theta == 1 else theta * np.sqrt(last_step / step)
+            theta = (1 + np.hypot(1, 2 * theta_hat)) / 2
+            extrapolated = candidate + ((theta_hat - 1) / theta) * movement
+            current, current_probs, current_value = candidate, candidate_probs, candidate_value
+        return current
 
 
 class StateTomographyMLE(TomographyMLE):
@@ -259,6 +272,7 @@ class StateTomographyMLE(TomographyMLE):
     """
     def __init__(self, computer: AComputer, experiment: Experiment, **kwargs):
         super().__init__(computer, experiment, **kwargs)
+        self._povm_ops = np.asarray(self._povm_operator())
         self._guess_density_matrix = np.eye(2 ** self._nqubit) / (2 ** self._nqubit)
         self._povm_data()  # to set self._data_function -> all the measured data
 
@@ -277,31 +291,13 @@ class StateTomographyMLE(TomographyMLE):
             if PauliType.Z in val:
                 continue
             data_function += self._collect_data(preparation_indices, state_meas_indices=val)
-        self._data_function = data_function
+        self._data_function = np.asarray(data_function)
 
-    def _log_likelihood_func(self, rho: np.ndarray) -> float:
-        # Log-likelihood function of the POVM to minimize
+    def _probabilities(self, rho: np.ndarray) -> np.ndarray:
+        return np.einsum('ij,kji->k', rho, self._povm_ops).real
 
-        povm_op = self._povm_operator()
-
-        x = 0
-        for k in range(len(self._data_function)):
-            if np.trace(np.dot(rho, povm_op[k])) != 0:
-                x -= self._data_function[k] * np.log(np.trace(np.dot(rho, povm_op[k])))
-                # data_function[index] * Log(Tr(rho.operator))
-        return x
-
-    def _grad_log_likelihood_func(self, rho: np.ndarray) -> float:
-        # Gradient of the log-likelihood function of the POVM
-
-        povm_op = self._povm_operator()
-
-        grad = 0
-        for k in range(len(self._data_function)):
-            if np.trace(np.dot(rho, povm_op[k])) != 0:
-                grad -= (self._data_function[k] / (np.trace(np.dot(rho, povm_op[k])))) * povm_op[k]
-                # (data_function[index] / Tr(rho . povm_operator) ) *povm_operator
-        return grad
+    def _adjoint(self, weights: np.ndarray) -> np.ndarray:
+        return np.einsum('k,kij->ij', weights, self._povm_ops)
 
     def state_tomography_density_matrix(self) -> np.ndarray:
         return self._perform_mle_tomography(self._guess_density_matrix)
@@ -332,8 +328,10 @@ class ProcessTomographyMLE(TomographyMLE, AProcessTomography):
         AProcessTomography.__init__(self, computer, experiment, **kwargs)
 
         self._povm_data()
-        self._guess_choi_seed = np.eye((2 ** self._nqubit), dtype=np.cdouble)
-        self._guess_choi_matrix = np.kron(self._guess_choi_seed, self._guess_choi_seed) / 16
+        self._inputs = np.asarray(self._input_basis())
+        self._povm_ops = np.asarray(self._povm_operator())
+        dimension = 4 ** self._nqubit
+        self._guess_choi_matrix = np.eye(dimension, dtype=np.cdouble) / dimension
 
     def _povm_data(self):
         # Performing a POVM (positive operator value measure) on the quantum experiment
@@ -356,40 +354,18 @@ class ProcessTomographyMLE(TomographyMLE, AProcessTomography):
                 f_per_prep += self._collect_data(prep_state_indices=value, state_meas_indices=meas_indices)
 
             data_function.append(f_per_prep)
-        self._data_function = data_function
+        self._data_function = np.asarray(data_function)
 
-    def _log_likelihood_func(self, choi_matrix: np.ndarray) -> float:
-        # Log-likelihood function of the POVM to minimize
+    def _probabilities(self, choi_matrix: np.ndarray) -> np.ndarray:
+        # p_ml = d Tr[Choi (input_m.T ⊗ POVM_l)]. Contract the two factors separately.
+        d = 2 ** self._nqubit
+        return d * np.einsum('iajb,mij,lba->ml', choi_matrix.reshape(d, d, d, d),
+                             self._inputs, self._povm_ops, optimize=True).real
 
-        povm_op = self._povm_operator()
-        input_basis = self._input_basis()
-
-        x = 0
-        for m in range(len(input_basis)):
-            for l in range(len(povm_op)):
-                pml = 2 ** self._nqubit * np.real(np.trace(np.dot(choi_matrix, np.kron(np.transpose(input_basis[m]),
-                                                                                       povm_op[l]))))
-                # 2^n * Real(Tr(choi_matrix . Kronecker_product(basis[index1].T, povm_operator[index])))
-                if 0 < pml <= 1:
-                    x -= self._data_function[m][l] * np.log(pml)
-        return x
-
-    def _grad_log_likelihood_func(self, choi_matrix: np.ndarray) -> np.ndarray:
-        # Gradient of the log-likelihood function of the POVM
-
-        povm_op = self._povm_operator()
-        input_basis = self._input_basis()
-
-        grad = 0 # a numpy array, not a number
-        for l in range(len(povm_op)):
-            for m in range(len(input_basis)):
-                pml = 2 ** self._nqubit * np.real(np.trace(np.dot(choi_matrix, np.kron(np.transpose(input_basis[m]),
-                                                                                       povm_op[l]))))
-                # 2^n * Real(Tr(choi_matrix . Kronecker_product(basis[index1].T, povm_operator[index])))
-                if 0 < pml <= 1:
-                    grad -= (self._data_function[m][l] / pml) * np.kron(np.transpose(input_basis[m]), povm_op[l])
-                    # (data_func / pml) * Kronecker_product(basis[index1].T, povm_operator[index])))
-        return grad
+    def _adjoint(self, weights: np.ndarray) -> np.ndarray:
+        d = 2 ** self._nqubit
+        gradient = np.einsum('ml,mji,lab->iajb', weights, self._inputs, self._povm_ops, optimize=True)
+        return d * gradient.reshape(d * d, d * d)
 
     def chi_matrix(self) -> np.ndarray:
         """
