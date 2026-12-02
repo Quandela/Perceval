@@ -38,6 +38,8 @@ from collections.abc import Iterator
 import numpy as np
 import sympy as sp
 
+from ._symbolic import parse_expression
+
 class Matrix(ABC):
     """
         This parent class is the gateway :class:`MatrixN` or :class:`MatrixS` - based on ``use_symbolic``,
@@ -71,9 +73,7 @@ class Matrix(ABC):
         elif isinstance(source, sp.Matrix) or isinstance(source, np.ndarray):
             pass
         elif isinstance(source, list):
-            if use_symbolic:
-                source = sp.Matrix(source)
-            else:
+            if not use_symbolic:
                 source = np.asarray(source)
         elif isinstance(source, int):
             source = np.ndarray((source, source))
@@ -230,7 +230,7 @@ class Matrix(ABC):
             line = line.strip("\n ⎡⎤⎥⎢⎣⎦|[]")
             if not line or line.startswith("#"):
                 continue
-            row = [sp.S(s) for s in re.split(r"[\t ]+", line) if s]
+            row = [parse_expression(s) for s in re.split(r"[\t ]+", line) if s]
             if n:
                 if len(row) != n:
                     raise ValueError("invalid matrix")
@@ -249,10 +249,20 @@ class Matrix(ABC):
         pass
 
 
+def _parse_matrix_entries(data):
+    if isinstance(data, str):
+        return parse_expression(data)
+    if isinstance(data, (list, tuple)):
+        return [_parse_matrix_entries(entry) for entry in data]
+    if isinstance(data, np.ndarray) and data.size and data.dtype.kind in "UO":
+        return _parse_matrix_entries(data.tolist())
+    return data
+
+
 class MatrixS(Matrix, sp.Matrix):
 
     def __new__(cls, obj):
-        return sp.Matrix.__new__(cls, obj)
+        return sp.Matrix.__new__(cls, _parse_matrix_entries(obj))
 
     def is_symbolic(self):
         return True
