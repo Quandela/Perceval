@@ -29,12 +29,31 @@
 
 from pathlib import Path
 import numpy as np
+import pytest
 import sympy as sp
 
 import perceval as pcvl
+from perceval.rendering.format import Format
 from perceval.rendering.pdisplay import pdisplay_matrix
 
 TEST_DATA_DIR = Path(__file__).resolve().parent.parent / 'data'
+
+
+def test_symbolic_matrix_parses_text_entries():
+    matrix = pcvl.Matrix([["sqrt(2)", "cos(x)"]], use_symbolic=True)
+    assert matrix[0, 0] == sp.sqrt(2)
+    assert matrix[0, 1] == sp.cos(sp.Symbol("x"))
+
+
+@pytest.mark.parametrize("source", ["sqrt(x[0])", [["sqrt(x[0])"]], np.array([["sqrt(x[0])"]])])
+def test_symbolic_matrix_rejects_unsupported_syntax(source):
+    with pytest.raises(ValueError, match="not allowed"):
+        pcvl.Matrix(source, use_symbolic=True)
+
+
+def test_numeric_matrix_renders_a_complex_entry():
+    latex = pdisplay_matrix(pcvl.Matrix([[1 + 2j]]), output_format=Format.LATEX)
+    assert "1 + 2 i" in latex
 
 
 def test_new_np():

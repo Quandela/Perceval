@@ -32,6 +32,7 @@ from __future__ import annotations  # Python 3.11 : Replace using Self typing
 import numpy as np
 import re
 import sympy as sp
+from ._symbolic import parse_expression
 
 from .states import BasicState
 from .matrix import Matrix
@@ -109,7 +110,7 @@ class Polarization:
                     angles.append(float(v))
                 except ValueError:
                     try:
-                        angles.append(sp.S(v).simplify())
+                        angles.append(parse_expression(v).simplify())
                         if angles[-1].free_symbols:
                             raise ValueError("incorrect format - angle value should not contain variable in %s" % s)
                     except ValueError:
@@ -122,7 +123,7 @@ class Polarization:
                 v = float(s)
             except ValueError:
                 try:
-                    v = sp.S(s).simplify()
+                    v = parse_expression(s).simplify()
                 except ValueError:
                     raise ValueError("value has to be numeric expression in %s" % s)
                 if v.free_symbols:

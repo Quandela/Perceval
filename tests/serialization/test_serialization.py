@@ -32,6 +32,7 @@ import pytest
 import random
 import sympy as sp
 import numpy
+from exqalibur.serialization import circuit_pb2 as pb
 from packaging.version import Version
 
 from .._test_utils import assert_circuits_eq, assert_experiment_equals, LogChecker, assert_compiled_circuit_equals
@@ -80,6 +81,17 @@ def test_symbol_serialization():
     theta_deserialized = deserialize_parameter(serialize_parameter(theta))
     assert theta_deserialized.is_symbolic()
     assert theta._symbol == theta_deserialized._symbol
+
+
+@pytest.mark.parametrize("has_subparameters", [False, True])
+@pytest.mark.parametrize("text", ["theta[0]", "theta, 1"])
+def test_deserialize_parameter_rejects_unsupported_syntax(has_subparameters, text):
+    # We instantiate directly a protobuf class since Parameter constructor doesn't allow this syntax
+    parameter = pb.Parameter(name=text, expression=text)
+    if has_subparameters:
+        parameter.expr_parameters.add(symbol="theta")
+    with pytest.raises(ValueError, match="not allowed"):
+        deserialize_parameter(parameter)
 
 
 def _build_test_circuit():

@@ -38,6 +38,8 @@ import sympy as sp
 
 def test_polar_parse_error():
     invalid_str = {"a": "angle value should not contain variable",
+                   "pi[0]": "numeric expression",
+                   "(pi[0],0)": "numeric expression",
                    "(1,2,3)": "more than two parameters",
                    "(1,2": "missing closing parenthesis",
                    "2*pi": "theta should be in [0,pi]"}
