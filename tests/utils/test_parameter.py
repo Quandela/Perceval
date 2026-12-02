@@ -159,6 +159,39 @@ def test_expression_math_functions():
     assert float(cos_a_sq) == pytest.approx(math.cos(a) ** 2)
 
 
+def test_expression_caret_precedence():
+    parameter = Parameter("theta")
+    expression = Expression("1 + theta^2", {parameter})
+    parameter.set_value(2)
+    assert float(expression) == 5
+
+
+@pytest.mark.parametrize("name", [r"\phi", "ϕ"])
+def test_expression_preserves_symbol_name(name):
+    phi = Parameter(name)
+    expression = Expression(f"{name}**2 + {name}", {phi})
+    assert {symbol.name for symbol in expression.spv.free_symbols} == {name}
+    phi.set_value(2)
+    assert float(expression) == 6
+
+
+@pytest.mark.parametrize("text", ["theta[0]", "f(theta)"])
+def test_expression_rejects_unsupported_syntax(text):
+    with pytest.raises(ValueError, match="not allowed"):
+        Expression(text, {Parameter("theta")})
+
+
+def test_parameter_rejects_text_values():
+    parameter = Parameter("theta")
+    with pytest.raises(TypeError, match="numeric"):
+        Parameter("theta", "pi/2")
+    with pytest.raises(TypeError, match="numeric"):
+        parameter.set_value("pi/2")
+    with pytest.raises(TypeError, match="numeric"):
+        parameter.fix_value("pi/2")
+    assert parameter.is_variable and not parameter.defined
+
+
 def test_expression_parameter_retrieval():
     param_names = ["A", "B", "CCC", "Day", "theta"]
     params = set()

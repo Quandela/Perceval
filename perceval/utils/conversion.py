@@ -205,6 +205,7 @@ class ConversionHelper:
     """
 
     _METHOD_MAPPING = {
+        # Keys must match Sampler._METHOD_MAPPING keys
         'probs': {BSCount: sample_count_to_probs, BSSamples: samples_to_probs},
         'sample_count': {BSDistribution: probs_to_sample_count, BSSamples: samples_to_sample_count},
         'samples': {BSDistribution: probs_to_samples, BSCount: sample_count_to_samples}

@@ -31,10 +31,11 @@ from __future__ import annotations
 
 import random
 from copy import deepcopy
+from numbers import Number
 
 import sympy as sp
 
-from .logging import deprecated
+from ._symbolic import parse_expression
 
 
 class Parameter:
@@ -77,7 +78,7 @@ class Parameter:
     def spv(self) -> sp.Expr:
         """The current value of the parameter defined as a sympy expression"""
         if self._value is not None:
-            return sp.S(self._value)
+            return sp.sympify(self._value, strict=True)
         else:
             return self._symbol
 
@@ -102,7 +103,12 @@ class Parameter:
         """
         if subs is None or not isinstance(self._value, sp.Expr):
             return float(self._value)
-        return self._value.evalf(subs=subs)
+        symbols = {symbol.name: symbol for symbol in self._value.free_symbols}
+        substitutions = {
+            symbols.get(key, sp.Symbol(key)) if isinstance(key, str) else key: sp.sympify(value, strict=True)
+            for key, value in subs.items()
+        }
+        return self._value.evalf(subs=substitutions)
 
     def is_symbolic(self) -> bool:
         return self._value is None or isinstance(self._value, sp.Expr)
@@ -116,6 +122,8 @@ class Parameter:
 
     @staticmethod
     def _check_value(v: float, min_v: float, max_v: float, periodic: bool):
+        if not isinstance(v, (Number, sp.Expr)):
+            raise TypeError("Parameter value must be numeric or a SymPy expression")
         if periodic and min_v is not None and max_v is not None:
             if v > max_v:
                 p = int((v-max_v)/(max_v-min_v))
@@ -147,8 +155,8 @@ class Parameter:
 
         :param v: the numerical value
         """
-        self._symbol = None
         self._value = self._check_value(v, self._min, self._max, self._periodic)
+        self._symbol = None
 
     def reset(self):
         r"""Reset the value of a non-fixed parameter"""
@@ -287,14 +295,15 @@ class Expression(Parameter):
     :param parameters: set of sub parameter instances used in the expression
     """
     def __init__(self, name: str, parameters: set[Parameter]):
-        try:
-            e = sp.S(name)
-            self.name = f"({e})"
-        except Exception as err:
-            raise ValueError(f"{name} is not an expression: {err}")
+        if isinstance(name, str):
+            e = parse_expression(name)
+        elif isinstance(name, Number):
+            e = sp.sympify(name, strict=True)
+        else:
+            e = name
         if not isinstance(e, sp.Expr):
-            raise ValueError (f"{name} is not an expression")
-        super().__init__(self.name, periodic=False)
+            raise ValueError(f"{name} is not an expression")
+        super().__init__(f"({e})", periodic=False)
 
         # Create set containing all parent parameters
         self._params = set(parameters)
@@ -317,7 +326,9 @@ class Expression(Parameter):
         """Updates Expression with respect to any changes made to parent Parameters"""
         if any(not param.defined for param in self._params):
             raise ValueError("Expression is symbolic, cannot compute its numerical value")
-        return float(self.spv.subs({param.name : param._value for param in self._params}))
+        expression = self.spv
+        values = {param.name: param._value for param in self._params}
+        return float(expression.subs({symbol: values[symbol.name] for symbol in expression.free_symbols}))
 
     @property
     def parameters(self) -> list[Parameter]:
