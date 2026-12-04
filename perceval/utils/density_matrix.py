@@ -173,13 +173,12 @@ class DensityMatrix:
 
         m = svd.m
         n_max = svd.n_max
-        size = comb(m+n_max, m)
 
         if not(isinstance(index, FockBasis) and index.m == m and index.n_max >= n_max):
             index = FockBasis(m, n_max)
         l = []
         for sv, p in svd.items():
-            vector = np.zeros((size, 1), dtype=complex)
+            vector = np.zeros((len(index), 1), dtype=complex)
             for bst, pa in sv:
                 idx = index[bst]
                 vector[idx, 0] = pa
