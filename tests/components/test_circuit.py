@@ -264,6 +264,66 @@ def test_unitary_inverse():
     assert np.allclose(u1.U, u2.U, atol=1e-12)
 
 
+@pytest.mark.parametrize("convention", [comp.BSConvention.Rx, comp.BSConvention.Ry, comp.BSConvention.H])
+def test_bs_inverse_unitary_identities(convention):
+    flip = np.array([[0, 1], [1, 0]], dtype=complex)
+    bs_orig = comp.BS(theta=0.73, phi_tl=0.31, phi_bl=0.57, phi_tr=1.13, phi_br=1.91, convention=convention)
+    u = np.asarray(bs_orig.compute_unitary(use_symbolic=False), dtype=complex)
+
+    # Horizontal inversion: U_h == U^\dagger (so U_h @ U == I)
+    bs_h = bs_orig.copy()
+    bs_h.inverse(h=True)
+    u_h = np.asarray(bs_h.compute_unitary(use_symbolic=False), dtype=complex)
+    assert np.allclose(u_h @ u, np.eye(2), atol=1e-12)
+    assert np.allclose(u_h, u.conj().T, atol=1e-12)
+
+    # Vertical inversion: U_v == F @ U @ F
+    bs_v = bs_orig.copy()
+    bs_v.inverse(v=True)
+    u_v = np.asarray(bs_v.compute_unitary(use_symbolic=False), dtype=complex)
+    assert np.allclose(u_v, flip @ u @ flip, atol=1e-12)
+
+    # Combined vertical + horizontal inversion: U_vh == (F @ U @ F)^\dagger == F @ U^\dagger @ F
+    bs_vh = bs_orig.copy()
+    bs_vh.inverse(v=True, h=True)
+    u_vh = np.asarray(bs_vh.compute_unitary(use_symbolic=False), dtype=complex)
+    assert np.allclose(u_vh, (flip @ u @ flip).conj().T, atol=1e-12)
+
+    # Double inversion restores the original unitary
+    bs_vh.inverse(v=True, h=True)
+    assert np.allclose(np.asarray(bs_vh.compute_unitary(use_symbolic=False), dtype=complex), u, atol=1e-12)
+
+
+@pytest.mark.parametrize("convention", [comp.BSConvention.Rx, comp.BSConvention.Ry, comp.BSConvention.H])
+def test_bs_inverse_symbolic(convention):
+    flip = np.array([[0, 1], [1, 0]], dtype=complex)
+    values = {"t": 0.73, "ptl": 0.31, "pbl": 0.57, "ptr": 1.13, "pbr": 1.91}
+
+    def make_sym_circuit():
+        return Circuit(2) // comp.BS(
+            theta=P("t"), phi_tl=P("ptl"), phi_bl=P("pbl"), phi_tr=P("ptr"), phi_br=P("pbr"),
+            convention=convention,
+        )
+
+    c_ref = make_sym_circuit()
+    c_ref.assign(values)
+    u = np.asarray(c_ref.compute_unitary(use_symbolic=False), dtype=complex)
+
+    for v, h, expected in [
+        (False, True, u.conj().T),
+        (True, False, flip @ u @ flip),
+        (True, True, (flip @ u @ flip).conj().T),
+    ]:
+        c = make_sym_circuit()
+        c.inverse(v=v, h=h)
+        c.assign(values)
+        u_inv = np.asarray(c.compute_unitary(use_symbolic=False), dtype=complex)
+        assert np.allclose(u_inv, expected, atol=1e-12)
+        c.inverse(v=v, h=h)
+        u_restored = np.asarray(c.compute_unitary(use_symbolic=False), dtype=complex)
+        assert np.allclose(u_restored, u, atol=1e-12)
+
+
 def test_iterator():
     c = Circuit(3)
     comps = [(0, 1), (1, 2), (0, 1)]

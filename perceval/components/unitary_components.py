@@ -197,44 +197,61 @@ class BS(ACircuit):
         return f"BS.{self._convention.name}({params_str})"
 
     def inverse(self, v=False, h=False):
-        theta = float(self._theta) if self._theta.defined else self._theta
-        phi_bl = float(self._phi_bl) if self._phi_bl.defined else self._phi_bl
-        phi_tl = float(self._phi_tl) if self._phi_tl.defined else self._phi_tl
-        phi_tr = float(self._phi_tr) if self._phi_tr.defined else self._phi_tr
-        phi_br = float(self._phi_br) if self._phi_br.defined else self._phi_br
+        def _negate_param(param: Parameter, param_name: str, max_v: float) -> Parameter:
+            if param.fixed:
+                return Parameter(value=-float(param), name=param_name, min_v=0, max_v=max_v, periodic=True)
+            return -param
 
         if v:
-            self._phi_bl.set_value(phi_bl, force=True) if self._phi_bl.defined else None
-            self._phi_tr.set_value(phi_tr, force=True) if self._phi_tr.defined else None
-            self._phi_tl.set_value(phi_tl, force=True) if self._phi_tl.defined else None
-            self._phi_br.set_value(phi_br, force=True) if self._phi_br.defined else None
+            for a_name, b_name in (("phi_tl", "phi_bl"), ("phi_tr", "phi_br")):
+                pa, pb = self._params[a_name], self._params[b_name]
+                if pa.fixed and pb.fixed:
+                    va, vb = float(pa), float(pb)
+                    pa.set_value(vb, force=True)
+                    pb.set_value(va, force=True)
+                else:
+                    self._params[a_name], self._params[b_name] = pb, pa
+            self._phi_tl = self._params["phi_tl"]
+            self._phi_bl = self._params["phi_bl"]
+            self._phi_tr = self._params["phi_tr"]
+            self._phi_br = self._params["phi_br"]
 
             # For Rx BS, vertical inversion does not impact theta parameter
             if self._convention == BSConvention.Ry:
-                if self._theta.defined:
-                    self._theta.set_value(-theta, force=True)
+                if self._theta.fixed:
+                    self._theta.set_value(-float(self._theta), force=True)
                 else:
-                    self._theta = -theta
+                    self._theta = -self._theta
+                    self._params["theta"] = self._theta
 
             elif self._convention == BSConvention.H:
-                if self._theta.defined:
-                    self._theta.set_value(2*math.pi - float(self._theta), force=True)
+                if self._theta.fixed:
+                    self._theta.set_value(2 * math.pi - float(self._theta), force=True)
                 else:
-                    self._theta = 2*math.pi - theta
+                    self._theta = 2 * math.pi - self._theta
+                    self._params["theta"] = self._theta
 
         if h:
-            for param in [self._phi_tl, self._phi_bl, self._phi_tr, self._phi_br]:
-                if param.defined:
-                    param.set_value(-float(param), force=True)
-                else:
-                    self._set_parameter(param.name, -param, 0, 4*math.pi)
+            phi_tl = _negate_param(self._phi_tr, "phi_tl", 2 * math.pi)
+            phi_tr = _negate_param(self._phi_tl, "phi_tr", 2 * math.pi)
+            phi_bl = _negate_param(self._phi_br, "phi_bl", 2 * math.pi)
+            phi_br = _negate_param(self._phi_bl, "phi_br", 2 * math.pi)
+            self._phi_tl, self._phi_tr, self._phi_bl, self._phi_br = phi_tl, phi_tr, phi_bl, phi_br
+            self._params["phi_tl"] = phi_tl
+            self._params["phi_tr"] = phi_tr
+            self._params["phi_bl"] = phi_bl
+            self._params["phi_br"] = phi_br
 
             # For H BS, horizontal inversion does not impact theta parameter
             if self._convention == BSConvention.Rx or self._convention == BSConvention.Ry:
-                if self._theta.defined:
-                    self._theta.set_value(-theta, force=True)
+                if self._theta.fixed:
+                    self._theta.set_value(-float(self._theta), force=True)
                 else:
-                    self._theta = self._set_parameter("theta", -theta, 0, 4*math.pi)
+                    self._theta = -self._theta
+                    self._params["theta"] = self._theta
+
+        if v or h:
+            self._vars = {p.name: p for p in self._params.values() if not p.fixed}
 
     def definition(self):
         return BS(Parameter('theta'), Parameter('phi_tl'), Parameter('phi_bl'), Parameter('phi_tr'),
