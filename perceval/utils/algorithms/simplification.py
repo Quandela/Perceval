@@ -134,19 +134,23 @@ def invert_permutation(permutation):
 
 
 def _update_adjacent(adjacent_modes, r):
-    min_r = r[0]
+    r_set = set(r)
+    merged = set(r_set)
+    first_idx = None
     i = 0
     while i < len(adjacent_modes):  # Needed as the size of adjacent_modes will change
         modes = adjacent_modes[i]
-        if min_r in modes:
-            adjacent_modes[i] = list(set(modes).union(set(r)))
+        if any(mode in r_set for mode in modes):
+            merged.update(modes)
+            if first_idx is None:
+                first_idx = i
+                i += 1
+            else:
+                adjacent_modes.pop(i)
         else:
-            for mode in modes:
-                if mode in r:
-                    adjacent_modes.pop(i)
-                    i -= 1
-                    break
-        i += 1
+            i += 1
+    if first_idx is not None:
+        adjacent_modes[first_idx] = sorted(merged)
 
 
 def _generate_compatible_perm(perm_list, adjacent_modes):
