@@ -69,7 +69,7 @@ def deserialize_perm(serial_perm, _) -> comp.PERM:
 
 def deserialize_unitary(serial_unitary, _) -> comp.Unitary:
     m = deserialize_pb_matrix(serial_unitary.mat)
-    return comp.Unitary(U=m)
+    return comp.Unitary(U=m, name=serial_unitary.name or None, use_polarization=serial_unitary.use_polarization)
 
 
 def deserialize_wp(serial_wp, known_params: dict = None) -> comp.WP:

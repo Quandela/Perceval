@@ -156,6 +156,22 @@ def test_component_classes_are_registered_explicitly(component):
     )
 
 
+@pytest.mark.parametrize("polarized, modes", [(True, 1), (False, 2)])
+def test_named_unitary_circuit_archive(polarized, modes):
+    swap = Matrix([[0, 1], [1, 0]])
+    circuit = Circuit(modes) // Unitary(swap, name="swap", use_polarization=polarized)
+    archive = OutputArchive()
+    Serialization.serialize(circuit, archive)
+    restored = Serialization.deserialize(InputArchive.from_text(archive.to_text()))
+
+    (ports, component), = restored
+    assert ports == tuple(range(modes))
+    assert component.m == modes
+    assert component.requires_polarization == polarized
+    assert component.name == "swap"
+    assert (restored.compute_unitary() == swap).all()
+
+
 def test_unregistered_component_subclass_is_rejected():
     class DerivedCircuit(Circuit):
         pass
