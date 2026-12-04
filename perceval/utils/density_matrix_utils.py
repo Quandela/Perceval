@@ -102,7 +102,7 @@ def is_hermitian(matrix: sparray | np.ndarray) -> bool:
     if n == m:
         for i in range(n):
             for j in range(i, n):
-                if not np.isclose(matrix[i, j], matrix[j, i]):
+                if not np.isclose(matrix[i, j], np.conj(matrix[j, i])):
                     return False
         return True
     return False
