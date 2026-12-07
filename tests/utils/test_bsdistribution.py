@@ -155,3 +155,17 @@ def test_copy_constructor_is_independent(normalized):
     assert original[FockState([0, 1])] == pytest.approx(0.75)
     assert FockState([1, 1]) not in original
     assert len(copied) == 3
+
+
+@pytest.mark.parametrize("normalized", [True, False])
+@pytest.mark.parametrize("other", [FockState([1]), BSDistribution({FockState([1]): 1.})])
+def test_in_place_mul(normalized, other):
+    bsd = BSDistribution({FockState([1, 0]): 0.25, FockState([0, 1]): 0.75})
+    if normalized:
+        bsd.normalize()
+
+    expected = bsd * other
+    bsd *= other
+
+    assert bsd == expected
+    assert bsd.m == 3

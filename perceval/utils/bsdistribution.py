@@ -130,10 +130,10 @@ class BSDistribution():
     @_container.setter
     def _container(self, value: exqalibur.FSFunction | exqalibur.FSDistribution) -> None:
         if isinstance(value, exqalibur.FSFunction):
-            self._value = value
+            self._function = value
             self._distribution = None
         elif isinstance(value, exqalibur.FSDistribution):
-            self._value = None
+            self._function = None
             self._distribution = value
         else:
             raise TypeError(f"{type(value).__name__} is neither FSFunction nor FSDistribution")
