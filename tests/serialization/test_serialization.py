@@ -58,10 +58,15 @@ def test_numeric_matrix_serialization():
     deserialized_mat = deserialize(serialized_mat)
     assert (input_mat == deserialized_mat).all()
 
+    input_mat = input_mat.T  # Not stored row by row in memory
+    serialized_mat = serialize(input_mat)
+    deserialized_mat = deserialize(serialized_mat)
+    assert (input_mat == deserialized_mat).all()
+
 
 def test_symbolic_matrix_serialization():
     theta = P('theta')
-    bs = comp.BS(theta=theta)
+    bs = comp.BS.Ry(theta=theta)  # Not symmetric, so a transposed matrix is detected
     input_mat = bs.U
     serialized_mat = serialize(input_mat)
     deserialized_mat = deserialize(serialized_mat)
