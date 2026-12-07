@@ -41,7 +41,7 @@ def serialize_matrix(m: Matrix) -> pb.Matrix:
     values = []
     if m.is_symbolic():
         pb_symbolic = pb.MatrixSymbolic()
-        for x in m.vec():
+        for x in m:
             pb_param = pb.Parameter()
             pb_param.expression = str(x)
             values.append(pb_param)
@@ -50,7 +50,7 @@ def serialize_matrix(m: Matrix) -> pb.Matrix:
     else:
         pb_numeric = pb.MatrixDouble()
         values = []
-        for x in np.nditer(m):
+        for x in np.nditer(m, order='C'):
             pb_complex = pb.ComplexDouble()
             pb_complex.real_value = float(x.real)
             pb_complex.imaginary_value = float(x.imag)
