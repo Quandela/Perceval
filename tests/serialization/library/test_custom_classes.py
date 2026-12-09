@@ -27,6 +27,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 import json
+import pytest
 from typing import Any
 
 # Note: this file is both an example on how to integrate custom classes to the serialization system and a test on the system itself
@@ -67,6 +68,23 @@ def read_write_test(ar: OutputArchive, do_json_load = False) -> InputArchive:
         json.dumps(ar.to_json())
 
     return deser_ar
+
+
+def test_registration_reports_all_failures(monkeypatch):
+    errors = [ValueError("data"), TypeError("split"), RuntimeError("custom")]
+
+    def fail_with(error):
+        def fail(*args, **kwargs):
+            raise error
+        return fail
+
+    for method, error in zip(("register_data", "register_data_split", "register_custom_class"), errors):
+        monkeypatch.setattr(Serialization, method, fail_with(error))
+
+    with pytest.raises(ExceptionGroup, match="Cannot create serializer") as caught:
+        Serialization.register_class(object)
+    assert caught.value.exceptions == tuple(errors)
+
 
 def test_data_class():
     # In this scenario, we always serialize the same given members of a class

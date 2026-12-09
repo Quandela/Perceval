@@ -328,10 +328,6 @@ class RPCHandler:
         if not date:
             return None
 
-        # Compat for python 3.10
-        if date.endswith("Z"):
-            date = date[:-1]
-
         return datetime.fromisoformat(date).timestamp()
 
     def __get_duration(self, start_time: float | None) -> int | None:

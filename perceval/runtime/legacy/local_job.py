@@ -26,7 +26,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
+
+from typing import Self
 
 import threading
 
@@ -123,7 +125,7 @@ class LocalJob(Job):
             get_logger().warn(f"An exception was raised during job execution.\n{type(e).__name__}: {e}", channel.user)
             self._status.stop_run(RunningStatus.ERROR, type(e).__name__+": "+str(e))
 
-    def execute_async(self, *args, **kwargs) -> LocalJob:
+    def execute_async(self, *args, **kwargs) -> Self:
         assert self._status.waiting, "job has already been executed"
         if 'progress_callback' in kwargs:
             self._user_cb = kwargs['progress_callback']

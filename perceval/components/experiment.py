@@ -26,13 +26,13 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
 
 import copy
 import random
 import weakref
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Self
 
 from multipledispatch import dispatch
 
@@ -222,7 +222,7 @@ class Experiment:
             pass
         return obj
 
-    def copy(self) -> Experiment:
+    def copy(self) -> Self:
         """
         Performs a deep copy of the current experiment.
         :return: A copy of this experiment.

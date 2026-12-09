@@ -26,7 +26,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
+
+from typing import Self
 
 from abc import ABC, abstractmethod
 
@@ -170,7 +172,7 @@ class AProcessor(ABC):
                 return False
         return self.experiment.post_select_fn(state)
 
-    def set_circuit(self, circuit: ACircuit) -> AProcessor:
+    def set_circuit(self, circuit: ACircuit) -> Self:
         r"""
         Removes all components and replace them by the given circuit.
 
@@ -180,7 +182,7 @@ class AProcessor(ABC):
         self.experiment.set_circuit(circuit)
         return self
 
-    def add(self, mode_mapping, component, keep_port: bool = True) -> AProcessor:
+    def add(self, mode_mapping, component, keep_port: bool = True) -> Self:
         """
         Add a component to the processor (unitary or non-unitary).
 
@@ -215,7 +217,7 @@ class AProcessor(ABC):
     def detectors(self):
         return self.experiment.detectors
 
-    def add_herald(self, mode: int, expected: int, name: str = None, location: PortLocation = PortLocation.IN_OUT) -> AProcessor:
+    def add_herald(self, mode: int, expected: int, name: str = None, location: PortLocation = PortLocation.IN_OUT) -> Self:
         r"""
         Add a heralded mode
 

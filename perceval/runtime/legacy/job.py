@@ -26,7 +26,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
+
+from typing import Self
 
 from abc import ABC, abstractmethod
 
@@ -122,7 +124,7 @@ class Job(ABC):
         pass
 
     @abstractmethod
-    def execute_async(self, *args, **kwargs) -> Job:
+    def execute_async(self, *args, **kwargs) -> Self:
         """
         Execute the task asynchronously. This call is non-blocking allowing for concurrency. Results cannot be expected
         to be ready as soon as this call ends. The results have to be retrieved only when the job status says it's
