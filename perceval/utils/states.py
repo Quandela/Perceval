@@ -26,7 +26,6 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Needed to annotate Generator
 
 from collections import defaultdict
 
@@ -244,7 +243,7 @@ def allstate_array(input_state: BasicState, mask: xq.FSMask = None) -> xq.FSArra
     return output_array
 
 
-def allstate_iterator(input_state: BasicState | StateVector, mask: xq.FSMask = None) -> Generator[xq.FockState]:
+def allstate_iterator(input_state: BasicState | StateVector, mask: xq.FSMask = None) -> Generator[xq.FockState, None, None]:
     """Iterator on all possible output states compatible with mask generating StateVector
 
     :param input_state: a given input state vector

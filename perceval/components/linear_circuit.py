@@ -325,7 +325,7 @@ class Circuit(ACircuit):
     def is_composite(self):
         return True
 
-    def __iter__(self) -> Generator[tuple[tuple[int, ...], ACircuit]]:
+    def __iter__(self) -> Generator[tuple[tuple[int, ...], ACircuit], None, None]:
         for r, c in self._components:
             for range_comp, comp in c:
                 yield tuple(pos + r[0] for pos in range_comp), comp
