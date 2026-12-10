@@ -39,7 +39,7 @@ practitioners.
 
 Perceval requires:
 
-* Python between 3.10 and 3.14
+* Python between 3.11 and 3.15
 
 ## PIP
 We recommend installing it with `pip`:

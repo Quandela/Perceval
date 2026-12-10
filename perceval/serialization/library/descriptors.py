@@ -29,9 +29,7 @@
 
 from abc import abstractmethod, ABC
 import base64
-from typing import TypeAlias, TypeVar
-
-# from typing import Self  # TODO: python 3.11
+from typing import TypeAlias, TypeVar, Self
 
 from .string_buffer import StringBuffer
 
@@ -77,8 +75,8 @@ class DescriptorNone(ADescriptor):
         return None
 
     @classmethod
-    def from_json(cls, _) -> "DescriptorNone":
-        return DescriptorNone(None)
+    def from_json(cls, _) -> Self:
+        return cls(None)
 
 
 class DescriptorString(ADescriptor):
@@ -97,8 +95,8 @@ class DescriptorString(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: str) -> "DescriptorString":
-        return DescriptorString(s)
+    def from_json(cls, s: str) -> Self:
+        return cls(s)
 
 
 class DescriptorBinary(ADescriptor):
@@ -109,7 +107,7 @@ class DescriptorBinary(ADescriptor):
         return base64.b64encode(self.value).decode("utf-8")
 
     @classmethod
-    def _decode(cls, value) -> "DescriptorBinary":
+    def _decode(cls, value) -> Self:
         return cls(base64.b64decode(value))
 
     def to_txt(self) -> str:
@@ -117,7 +115,7 @@ class DescriptorBinary(ADescriptor):
         return f"{len(s)} {s}"
 
     @classmethod
-    def from_txt(cls, s: StringBuffer) -> "DescriptorBinary":
+    def from_txt(cls, s: StringBuffer) -> Self:
         size = s.get_int()
         return cls._decode(s.get_n(size))
 
@@ -125,7 +123,7 @@ class DescriptorBinary(ADescriptor):
         return self._encode()
 
     @classmethod
-    def from_json(cls, s: str) -> "DescriptorBinary":
+    def from_json(cls, s: str) -> Self:
         return cls._decode(s)
 
 
@@ -149,8 +147,8 @@ class DescriptorBool(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: bool) -> "DescriptorBool":
-        return DescriptorBool(s)
+    def from_json(cls, s: bool) -> Self:
+        return cls(s)
 
 
 class DescriptorInteger(ADescriptor):
@@ -168,8 +166,8 @@ class DescriptorInteger(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: int) -> "DescriptorInteger":
-        return DescriptorInteger(s)
+    def from_json(cls, s: int) -> Self:
+        return cls(s)
 
 
 class DescriptorFloat(ADescriptor):
@@ -188,8 +186,8 @@ class DescriptorFloat(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: float) -> "DescriptorFloat":
-        return DescriptorFloat(s)
+    def from_json(cls, s: float) -> Self:
+        return cls(s)
 
 
 class DescriptorComplex(ADescriptor):
@@ -207,8 +205,8 @@ class DescriptorComplex(ADescriptor):
         return [self.value.real, self.value.imag]
 
     @classmethod
-    def from_json(cls, values: list[float]) -> "DescriptorComplex":
-        return DescriptorComplex(complex(values[0], values[1]))
+    def from_json(cls, values: list[float]) -> Self:
+        return cls(complex(values[0], values[1]))
 
 
 class DescriptorList(ADescriptor):
@@ -230,8 +228,8 @@ class DescriptorList(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: list[int]) -> "DescriptorList":
-        return DescriptorList(s)
+    def from_json(cls, s: list[int]) -> Self:
+        return cls(s)
 
 
 class DescriptorDict(ADescriptor):
@@ -253,8 +251,8 @@ class DescriptorDict(ADescriptor):
         return {str(key): value for key, value in self.value.items()}  # Json always consider keys as str
 
     @classmethod
-    def from_json(cls, s: dict[str, int]) -> "DescriptorDict":
-        return DescriptorDict({int(key): value for key, value in s.items()} )
+    def from_json(cls, s: dict[str, int]) -> Self:
+        return cls({int(key): value for key, value in s.items()} )
 
 
 class DescriptorClass(ADescriptor):
@@ -278,9 +276,9 @@ class DescriptorClass(ADescriptor):
         return self.value
 
     @classmethod
-    def from_json(cls, s: tuple[int, list[tuple[str, int]]]) -> "DescriptorClass":
+    def from_json(cls, s: tuple[int, list[tuple[str, int]]]) -> Self:
         version, members = s
-        return DescriptorClass( version, members )
+        return cls( version, members )
 
 
 # (Descriptor of the class, [items it depends on])

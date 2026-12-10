@@ -26,7 +26,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
+
+from typing import Self
 
 import copy
 from abc import ABC, abstractmethod
@@ -77,7 +79,7 @@ class IDetector(AComponent, ABC):
         :return: The resulting measured state or distribution of all possible measurements.
         """
 
-    def copy(self) -> IDetector:
+    def copy(self) -> Self:
         return copy.copy(self)
 
     @property

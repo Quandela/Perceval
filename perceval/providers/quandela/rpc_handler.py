@@ -27,7 +27,6 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """rpc handler module"""
-from __future__ import annotations
 
 import traceback
 from urllib.parse import quote_plus

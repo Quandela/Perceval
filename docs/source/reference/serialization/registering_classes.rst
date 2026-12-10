@@ -169,6 +169,11 @@ Choosing a registration strategy
 * Use a **custom representation** for an existing canonical form, such as a string or binary representation.
 
 All three forms are available with a single method: :meth:`~perceval.serialization.Serialization.register_class`.
+It tries fixed data members first, then separate write and read functions, then a custom representation,
+stopping at the first successful registration. If all three attempts fail, it raises an ``ExceptionGroup``
+containing the original exceptions in that order. Inspect the group's ``exceptions`` attribute for the
+individual errors and their tracebacks, or call the specific registration method directly when you know
+which strategy your class uses.
 
 API reference
 ^^^^^^^^^^^^^

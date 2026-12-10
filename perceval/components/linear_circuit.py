@@ -27,14 +27,14 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
 
 import copy
 import random
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from typing import Generator
+from typing import Generator, Self
 
 import numpy as np
 import sympy as sp
@@ -325,7 +325,7 @@ class Circuit(ACircuit):
     def is_composite(self):
         return True
 
-    def __iter__(self) -> Generator[tuple[tuple[int, ...], ACircuit]]:
+    def __iter__(self) -> Generator[tuple[tuple[int, ...], ACircuit], None, None]:
         for r, c in self._components:
             for range_comp, comp in c:
                 yield tuple(pos + r[0] for pos in range_comp), comp
@@ -416,7 +416,7 @@ class Circuit(ACircuit):
         from perceval.components.unitary_components import Barrier
         return self.add(0, Barrier(self._m))
 
-    def __imatmul__(self, component: ACircuit | tuple[int, ACircuit]) -> Circuit:
+    def __imatmul__(self, component: ACircuit | tuple[int, ACircuit]) -> Self:
         r"""Add a barrier and a `component` to the current circuit
 
         :param component: the component to add, or a tuple (first_port, component)
@@ -436,7 +436,7 @@ class Circuit(ACircuit):
         return c
 
     def add(self, port_range: int | tuple[int, ...],
-            component: ACircuit, merge: bool = False) -> Circuit:
+            component: ACircuit, merge: bool = False) -> Self:
         r"""Add a component in a circuit
 
         :param port_range: the port range as a tuple of consecutive ports, or the initial port where to add the

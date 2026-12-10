@@ -26,11 +26,11 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
 
 import json
 import time
-from typing import TypeVar, Type
+from typing import TypeVar, Type, Self
 
 from requests.exceptions import HTTPError, ConnectionError
 
@@ -274,7 +274,7 @@ class RemoteJob(Job):
         self._check_max_shots_samples_validity()
         return request_data
 
-    def execute_async(self, *args, **kwargs) -> RemoteJob:
+    def execute_async(self, *args, **kwargs) -> Self:
         assert self._job_status.waiting, "job has already been executed"
         try:
             self._id = self._rpc_handler.create_job(self._create_payload_data(*args, **kwargs))
