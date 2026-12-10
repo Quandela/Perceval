@@ -28,7 +28,6 @@
 # SOFTWARE.
 
 
-# Python 3.15 defers these imports; older Python versions import eagerly.
 __lazy_modules__ = {
     "networkx",
     "perceval.rendering.canvas.svg_canvas",
