@@ -29,6 +29,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {"scipy.linalg"}
+
 import io
 import re
 

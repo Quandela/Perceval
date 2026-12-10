@@ -26,6 +26,19 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+
+
+# Python 3.15 defers these imports; older Python versions import eagerly.
+__lazy_modules__ = {
+    "networkx",
+    "perceval.rendering.canvas.svg_canvas",
+    "perceval.rendering.canvas.latex_canvas",
+    "perceval.rendering.canvas.mplot_canvas",
+    "perceval.rendering.mplotlib_renderers.density_matrix_renderer",
+    "perceval.rendering.mplotlib_renderers.graph_renderer",
+    "perceval.rendering.mplotlib_renderers.tomography_renderer",
+}
+
 from perceval.utils.logging import get_logger
 
 from ..format import Format
@@ -36,6 +49,17 @@ from .text_renderer import TextRenderer
 import networkx as nx
 
 import importlib
+
+# Keep rendering dependencies optional on older Python versions as well.
+if importlib.util.find_spec("drawsvg"):
+    from ..canvas.svg_canvas import SvgCanvas
+if importlib.util.find_spec("latexcodec"):
+    from ..canvas.latex_canvas import LatexCanvas
+if importlib.util.find_spec("matplotlib"):
+    from ..canvas.mplot_canvas import MplotCanvas
+    from ..mplotlib_renderers.density_matrix_renderer import DensityMatrixRenderer
+    from ..mplotlib_renderers.graph_renderer import GraphRenderer
+    from ..mplotlib_renderers.tomography_renderer import TomographyRenderer
 
 class RendererFactory:
     drawsvg_spec = importlib.util.find_spec("drawsvg")
@@ -49,22 +73,6 @@ class RendererFactory:
     _TOMOGRAPHY = None
     _GRAPH = None
     _DENSITY_MATRIX = None
-
-    if drawsvg_spec:
-        from ..canvas.svg_canvas import SvgCanvas
-        _CANVAS[Format.HTML] = SvgCanvas
-    if latexcodec_spec:
-        from ..canvas.latex_canvas import LatexCanvas
-        _CANVAS[Format.LATEX] = LatexCanvas
-    if matplotlib_spec:
-        from ..canvas.mplot_canvas import MplotCanvas
-        from ..mplotlib_renderers.density_matrix_renderer import DensityMatrixRenderer
-        from ..mplotlib_renderers.graph_renderer import GraphRenderer
-        from ..mplotlib_renderers.tomography_renderer import TomographyRenderer
-        _CANVAS[Format.MPLOT] = MplotCanvas
-        _TOMOGRAPHY = TomographyRenderer
-        _GRAPH = GraphRenderer
-        _DENSITY_MATRIX = DensityMatrixRenderer
 
     @staticmethod
     def get_circuit_renderer(
@@ -85,6 +93,14 @@ class RendererFactory:
             return TextRenderer(m), None
 
         assert skin is not None, "A skin must be selected for circuit rendering"
+        # Load only the backend selected by the caller.
+        if RendererFactory._CANVAS[output_format] is None:
+            if output_format == Format.HTML and RendererFactory.drawsvg_spec:
+                RendererFactory._CANVAS[output_format] = SvgCanvas
+            elif output_format == Format.LATEX and RendererFactory.latexcodec_spec:
+                RendererFactory._CANVAS[output_format] = LatexCanvas
+            elif output_format == Format.MPLOT and RendererFactory.matplotlib_spec:
+                RendererFactory._CANVAS[output_format] = MplotCanvas
         canvaType = RendererFactory._CANVAS[output_format]
         if not canvaType:
             get_logger().warn(f"""Missing dependencies to use {output_format}, defaulting to {Format.TEXT}
@@ -100,6 +116,8 @@ class RendererFactory:
         **opts):
         if output_format == Format.TEXT or output_format == Format.LATEX:
             raise TypeError(f"Tomography plot does not support {output_format}")
+        if RendererFactory._TOMOGRAPHY is None and RendererFactory.matplotlib_spec:
+            RendererFactory._TOMOGRAPHY = TomographyRenderer
         if RendererFactory._TOMOGRAPHY:
             return RendererFactory._TOMOGRAPHY(**opts)
 
@@ -115,6 +133,8 @@ class RendererFactory:
             raise TypeError(f"Graph plot does not support {output_format}")
 
         if output_format == Format.MPLOT:
+            if RendererFactory._GRAPH is None and RendererFactory.matplotlib_spec:
+                RendererFactory._GRAPH = GraphRenderer
             return RendererFactory._GRAPH(**opts)
 
         class GraphLatexRenderer:
@@ -128,6 +148,8 @@ class RendererFactory:
         **opts):
         if output_format == Format.TEXT or output_format == Format.LATEX:
             raise TypeError(f"DensityMatrix plot does not support {output_format}")
+        if RendererFactory._DENSITY_MATRIX is None and RendererFactory.matplotlib_spec:
+            RendererFactory._DENSITY_MATRIX = DensityMatrixRenderer
         if RendererFactory._DENSITY_MATRIX:
             return RendererFactory._DENSITY_MATRIX(**opts)
 

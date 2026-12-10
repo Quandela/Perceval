@@ -28,6 +28,8 @@
 # SOFTWARE.
 """rpc handler module"""
 
+__lazy_modules__ = {"requests"}
+
 import traceback
 from urllib.parse import quote_plus
 

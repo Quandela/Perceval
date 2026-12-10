@@ -29,6 +29,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "scipy.optimize",
+    "perceval.utils.algorithms",
+    "perceval.utils.algorithms.solve",
+}
+
 import copy
 import random
 
@@ -43,7 +49,7 @@ import scipy.optimize as so
 from perceval.components.abstract_component import AParametrizedComponent
 from perceval.utils import Parameter, Matrix, MatrixN, matrix_double, global_params, InterferometerShape
 from perceval.utils.logging import get_logger, channel
-from perceval.utils.algorithms import decomposition, Match
+from perceval.utils.algorithms import Match, decomposition
 from perceval.utils.algorithms.solve import solve
 
 

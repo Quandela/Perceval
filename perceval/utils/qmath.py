@@ -27,6 +27,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+__lazy_modules__ = {
+    "scipy.spatial.distance",
+}
+
 import numpy as np
 from scipy.spatial.distance import cdist
 
