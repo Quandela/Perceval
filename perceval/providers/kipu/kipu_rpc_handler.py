@@ -148,14 +148,10 @@ def _to_timestamp(value):
 
     Returns 0. for falsy input — Perceval's status parser coerces the timing
     fields with float()/int(), so a numeric default avoids a spurious error log
-    on every poll (see ``_retrieve_from_response`` in remote_job.py). Tolerates a
-    trailing 'Z' (Python 3.10's ``datetime.fromisoformat`` does not accept it).
+    on every poll (see ``_retrieve_from_response`` in remote_job.py).
     """
     if not value:
         return 0.
-    if isinstance(value, str) and value.endswith("Z"):
-        # explicit offset: 3.10's fromisoformat rejects 'Z'; naive would be local
-        value = value[:-1] + "+00:00"
     return datetime.fromisoformat(value).timestamp()
 
 

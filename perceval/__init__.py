@@ -47,6 +47,9 @@ See also:
     - Perceval bridge with other quantum frameworks: https://github.com/quandela/Perceval_Interop
 """
 
+# Python 3.15 defers display imports; older Python versions import eagerly.
+__lazy_modules__ = {"perceval.rendering"}
+
 from .utils import PMetadata
 
 __version__ = PMetadata.version()
@@ -54,7 +57,7 @@ __version__ = PMetadata.version()
 from .components import *
 from .backends import *
 from .utils import *
-from .rendering import *
+from .rendering import DisplayConfig, DebugSkin, PhysSkin, SymbSkin, Format, pdisplay, pdisplay_to_file
 from .runtime import *
 from .simulators import Simulator, SimulatorFactory, FFSimulator, NoisySamplingSimulator, Stepper
 from .providers import *

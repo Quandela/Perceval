@@ -27,7 +27,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
+
+from typing import Self
 
 from copy import deepcopy
 
@@ -265,7 +267,7 @@ class Execution:
             self._status.stop_run()
         return self._results
 
-    def execute_async(self, *args, **kwargs) -> Execution:
+    def execute_async(self, *args, **kwargs) -> Self:
         """
         Execute the task asynchronously. This call is non-blocking allowing for concurrency. Results cannot be expected
         to be ready as soon as this call ends. The results have to be retrieved only when the execution status says it's

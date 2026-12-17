@@ -26,6 +26,12 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+
+__lazy_modules__ = {
+    "scipy.optimize",
+    "perceval.runtime.error_mitigation._helpers.photon_recycling",
+}
+
 from copy import deepcopy
 
 import numpy as np

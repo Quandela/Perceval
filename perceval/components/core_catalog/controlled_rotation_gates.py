@@ -28,6 +28,8 @@
 # SOFTWARE.
 
 
+__lazy_modules__ = {"scipy.linalg"}
+
 import math
 
 import numpy as np

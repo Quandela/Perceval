@@ -65,11 +65,11 @@ setuptools.setup(
         "Tracker": "https://github.com/Quandela/Perceval/issues"
     },
     classifiers=[
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
@@ -80,6 +80,6 @@ setuptools.setup(
                       ],
     extras_require={"kipu": ["qhub-api>=2.0.0,<3"]},
     setup_requires=["scmver"],
-    python_requires=">=3.10,<3.15",
+    python_requires=">=3.11,<3.16",
     scmver=True
 )

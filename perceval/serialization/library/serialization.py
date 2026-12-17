@@ -93,26 +93,29 @@ class Serialization:
         """
         Entry point for registering a class to be able to serialize/deserialize it.
         Chooses and uses one of the forms ``data``, ``data_split``, and ``custom_class``
-        depending on what is inside the class and the given arguments """
-        errors = [f"Cannot create serializer for class {args[0]}"]
+        depending on what is inside the class and the given arguments.
+
+        :raises ExceptionGroup: if all three registration forms fail, containing
+            the original exception from each attempt.
+        """
+        errors = []
         try:
             Serialization.register_data(*args, **kwargs)
             return
         except Exception as e:
-            errors.append(str(e))
+            errors.append(e)
         try:
             Serialization.register_data_split(*args, **kwargs)
             return
         except Exception as e:
-            errors.append(str(e))
+            errors.append(e)
         try:
             Serialization.register_custom_class(*args, **kwargs)
             return
         except Exception as e:
-            errors.append(str(e))
+            errors.append(e)
 
-        # raise RuntimeError("Cannot create serializer")
-        raise RuntimeError('\n'.join(errors))  # python 3.11: ExceptionGroup ?
+        raise ExceptionGroup(f"Cannot create serializer for class {args[0]}", errors)
 
 # injected to avoid circular dependency
 ClassRegistry.create_data_serializer = create_data_serializer

@@ -26,6 +26,8 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+__lazy_modules__ = {"requests"}
+
 import urllib
 import time
 import requests
@@ -327,10 +329,6 @@ class RPCHandler:
     def __to_date(self, date: str) -> float | None:
         if not date:
             return None
-
-        # Compat for python 3.10
-        if date.endswith("Z"):
-            date = date[:-1]
 
         return datetime.fromisoformat(date).timestamp()
 

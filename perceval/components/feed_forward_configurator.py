@@ -26,7 +26,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from typing import Self
 
 import random
 from abc import ABC, abstractmethod
@@ -160,7 +160,7 @@ class FFCircuitProvider(AFFConfigurator):
         for state, circ in circuit_map.items():
             self.add_configuration(state, circ)
 
-    def add_configuration(self, state, circuit: ACircuit) -> FFCircuitProvider:
+    def add_configuration(self, state, circuit: ACircuit) -> Self:
         state = FockState(state)
         assert state.m == self.m, f"Incorrect number of modes for state {state} (expected {self.m})"
         assert not isinstance(circuit, AFFConfigurator), \
@@ -245,7 +245,7 @@ class FFConfigurator(AFFConfigurator):
             if param_name not in self._linked_vars:
                 raise NameError(f"Parameter {param_name} does not exist in the controlled circuit")
 
-    def add_configuration(self, detections: FockState | tuple[int, ...], config: dict[str, float]) -> FFConfigurator:
+    def add_configuration(self, detections: FockState | tuple[int, ...], config: dict[str, float]) -> Self:
         detections = FockState(detections)
         if detections.m != self.m:
             raise ValueError(f"Wrong size for detections; got {len(detections)}, expected the number of modes plugged-in, i.e. {self.m}")

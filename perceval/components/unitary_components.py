@@ -512,7 +512,7 @@ class Unitary(ACircuit):
         return f"Unitary({', '.join(params)})"
 
     @staticmethod
-    def random(m: int) -> "Unitary": # Python 3.11 : Replace using Self typing
+    def random(m: int) -> "Unitary":
         r"""Static method generating a random unitary component.
 
         :param m: Number of modes in random unitary.
@@ -522,7 +522,7 @@ class Unitary(ACircuit):
         return Unitary(matrix)
 
     @staticmethod
-    def fourier(m: int, adjoint: bool = False) -> "Unitary": # Python 3.11 : Replace using Self typing
+    def fourier(m: int, adjoint: bool = False) -> "Unitary":
         r"""Static method generating a Fourier interferometer unitary.
 
         :param m: Number of modes in Fourier unitary.

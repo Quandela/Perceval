@@ -26,6 +26,8 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+__lazy_modules__ = {"scipy.linalg", "scipy.sparse", "scipy.sparse.linalg"}
+
 import random
 from copy import copy
 from math import comb, sqrt
@@ -34,11 +36,11 @@ import numpy as np
 from numpy import conj
 from scipy.linalg import eigh
 from scipy.sparse.linalg import LinearOperator, eigsh
-from scipy.sparse import dok_array, csr_array, kron
+from scipy.sparse import dok_array, csr_array, kron, sparray
 
 import exqalibur as xq
 from .states import StateVector, SVDistribution, BasicState, max_photon_state_iterator, BSSamples, FockState
-from .density_matrix_utils import array_to_statevector, is_hermitian, sparray
+from .density_matrix_utils import array_to_statevector, is_hermitian
 
 # In all the DensityMatrix Class, there is a compromise between csr_array and dok_array.
 # The first one is well suited for matrix-vector product, the other one is easier to construct from scratch

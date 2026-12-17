@@ -27,6 +27,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+__lazy_modules__ = {
+    "matplotlib",
+}
+
 from matplotlib import colormaps
 from cmath import phase, pi
 import numpy as np

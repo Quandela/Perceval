@@ -27,10 +27,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from __future__ import annotations  # Python 3.11 : Replace using Self typing
+from __future__ import annotations
 
 import copy
-from typing import Iterator, SupportsFloat
+from typing import Iterator, SupportsFloat, Self
 from collections.abc import Mapping, Sequence
 from .globals import global_params
 
@@ -158,7 +158,7 @@ class BSDistribution():
         self._function = self._distribution.move_to_function()
         self._distribution = None
 
-    def __copy__(self) -> BSDistribution:
+    def __copy__(self) -> Self:
         return copy.deepcopy(self)
 
     def __getitem__(self, key: exqalibur.FockState) -> float:
@@ -248,7 +248,7 @@ class BSDistribution():
             return result
         raise NotImplemented()
 
-    def __iadd__(self, arg: BSDistribution) -> BSDistribution:
+    def __iadd__(self, arg: BSDistribution) -> Self:
         if isinstance(arg, BSDistribution):
             self._unnormalize()
             arg._unnormalize()
@@ -271,7 +271,7 @@ class BSDistribution():
             return result
         raise NotImplemented()
 
-    def __isub__(self, arg: BSDistribution) -> BSDistribution:
+    def __isub__(self, arg: BSDistribution) -> Self:
         if isinstance(arg, BSDistribution):
             self._unnormalize()
             arg._unnormalize()
@@ -301,7 +301,7 @@ class BSDistribution():
             return result
         raise NotImplemented()
 
-    def __imul__(self, arg: exqalibur.FockState | BSDistribution | float) -> BSDistribution:
+    def __imul__(self, arg: exqalibur.FockState | BSDistribution | float) -> Self:
         if isinstance(arg, exqalibur.FockState):
             self._container = self._container * arg
             return self
@@ -321,7 +321,7 @@ class BSDistribution():
             return result
         raise NotImplemented()
 
-    def __itruediv__(self, arg: float) -> BSDistribution:
+    def __itruediv__(self, arg: float) -> Self:
         if isinstance(arg, SupportsFloat):
             self._unnormalize()
             self._function /= arg

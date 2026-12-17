@@ -27,6 +27,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+__lazy_modules__ = {
+    "scipy.optimize",
+}
+
 import numpy as np
 from math import comb
 from copy import copy

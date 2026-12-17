@@ -28,7 +28,7 @@
 # SOFTWARE.
 
 import warnings
-from typing import Iterable, Any, Type
+from typing import Iterable, Any, Type, Self
 
 from .descriptors import ADescriptor, DescriptorClass, PartialRecord
 from .class_registry import ClassRegistry
@@ -211,7 +211,7 @@ class InputArchive(Archive):
 
     # Storable object parsing
     @classmethod
-    def from_json(cls, json_obj: dict) -> "InputArchive":  # TODO: python 3.11: use Self
+    def from_json(cls, json_obj: dict) -> Self:
         """
         :param json_obj: a dict representing an archive, typically obtained by using an OutputArchive.to_json() method.
         :return: A new InputArchive containing the data that were stored in the archive.
@@ -237,7 +237,7 @@ class InputArchive(Archive):
         return self
 
     @classmethod
-    def from_text(cls, txt: str) -> "InputArchive":  # TODO: python 3.11: use Self
+    def from_text(cls, txt: str) -> Self:
         """
         :param txt: a string representing an archive, typically obtained by using an OutputArchive.to_txt() method.
         :return: A new InputArchive containing the data that were stored in the archive.
