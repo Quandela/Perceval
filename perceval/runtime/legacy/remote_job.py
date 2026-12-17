@@ -28,6 +28,8 @@
 # SOFTWARE.
 from __future__ import annotations
 
+__lazy_modules__ = {"requests.exceptions"}
+
 import json
 import time
 from typing import TypeVar, Type, Self

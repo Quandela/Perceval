@@ -27,6 +27,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+__lazy_modules__ = {"requests"}
+
 import json
 import time
 from typing import TypeVar, Type, Any
