@@ -40,7 +40,7 @@ class QuandelaCommunicationLayer(RPCBasedCommunicationLayer):
     A communication layer able to target Quandela provided platforms.
 
     :param name: The name of the target platform.
-    :param token: An authentification token to connect to the platform.
+    :param token: An authentication token to connect to the platform.
        Leave empty to use the one defined in the :class:`RemoteConfig`
     :param url: The URL of the platform. Leave empty to use the one defined in the :class:`RemoteConfig`
        (or the default one if it has never been changed)

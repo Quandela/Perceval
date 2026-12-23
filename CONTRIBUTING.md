@@ -25,7 +25,7 @@ Do you think a feature is missing or would be a great addition to the project? P
 We would like the documentation to be as complete as possible, providing details about the framework, but
 also about the field - and serve as a fully consistent training material. From our experience, documentation is never
 an achieved task - and feel free to contribute - all the documentation is part of the project in
-https://github.com/Quandela/Perceval/source.
+https://github.com/Quandela/Perceval/tree/main/docs/source.
 
 ## Developing code
 

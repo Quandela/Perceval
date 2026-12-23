@@ -7,7 +7,7 @@ and a mapping will be generated according to the ``FockBasis`` object. The easie
 class instance to the method ``from_svd()``.
 
 Many of the above methods extends to Density Matrices, such as ``sample`` and ``measure``. This class is also suited for non unitary evolution of the state.
-For example, the ``apply_loss`` method is already build-in to simulate the probabilistic loss of photons. It is also handled by the simulator for unitary evolutions
+For example, the ``apply_loss`` method is already built-in to simulate the probabilistic loss of photons. It is also handled by the simulator for unitary evolutions
 with the method ``evolve_density_matrix``.
 
 The text representation uses the convention ``rho[i, j] |i><j|``: the row labels the ket and the column labels the bra.
