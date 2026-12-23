@@ -37,7 +37,7 @@ but are executed remotely by a Cloud platform (a real QPU or an online simulator
 
 RemoteProcessors are created slightly differently than normal Processors.
 
-First, they require connexion information to a given Cloud provider:
+First, they require connection information to a given Cloud provider:
   * A token (or API key) being the credentials to authenticate the user remotely.
   * A URL to the Cloud API
   * Optionally, a proxy configuration

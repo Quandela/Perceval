@@ -33,7 +33,7 @@ data (performance scores, etc.).
 
 * A job cancellation can be requested programmatically by the user
 
->>> job.cancel()  # Ask for job cancelation. The actual end of the execution may take some time
+>>> job.cancel()  # Ask for job cancellation. The actual end of the execution may take some time
 
 When a job is canceled, it may contain partial results. To retrieve them, call :meth:`get_results()`.
 
