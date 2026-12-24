@@ -80,7 +80,7 @@ Here is a list of the simulation methods in the :code:`Simulator`
 +----------------------+----------------------------------------------------------+---------------------------+
 | evolve_svd           | input_state: SVDistribution or StateVector or BasicState | Python dictionary         |
 +----------------------+----------------------------------------------------------+---------------------------+
-| evolve_density_matrix| dm: DensityMatrix                                        | Python dictionary         |
+| evolve_density_matrix| dm: DensityMatrix                                        | evolved DensityMatrix     |
 +----------------------+----------------------------------------------------------+---------------------------+
 
 .. autoclass:: perceval.simulators.Simulator
