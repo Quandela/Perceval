@@ -28,18 +28,20 @@
 # SOFTWARE.
 import sys
 from collections import defaultdict
+from math import sqrt
 from typing import Any
 
 from exqalibur import SimpleSourceIterator
 from multipledispatch import dispatch
 from numbers import Number
-from scipy.sparse import csc_array, csr_array
+from scipy.sparse import csc_array
 import exqalibur as xq
 
 from perceval.backends import AStrongSimulationBackend, ExqaliburBackendWrapper
 from perceval.components import ACircuit, IDetector, get_detection_type, DetectionType, check_heralds_detectors, Source
 from perceval.utils import BasicState, FockState, NoisyFockState, BSDistribution, StateVector, SVDistribution, PostSelect, global_params, \
     DensityMatrix, post_select_distribution, post_select_statevector, partial_progress_callable, ProgressCallback
+from perceval.utils.density_matrix import FockBasis
 from perceval.utils.density_matrix_utils import extract_upper_triangle
 from perceval.utils.logging import get_logger
 from perceval.runtime import cancel_requested
@@ -703,26 +705,31 @@ class Simulator(ISimulator):
         if not isinstance(dm, DensityMatrix):
             raise TypeError(f"dm must be a DensityMatrix object, {type(dm)} was given")
 
-        input_list = self._get_density_matrix_input_list(dm)
-        u_evolve = self._construct_evolve_operator(input_list, dm)
-
-        # Here I change to csr format to be able to iterate on the rows
-        u_evolve_in_row = csr_array(u_evolve)
-        res_bsd = BSDistribution()
-
+        # The circuit preserves the number of photons, so the physical filter can be applied on the input
         physical_perf = 1
-        for row_idx, fs in enumerate(dm.inverse_index):
-
-            vec = u_evolve_in_row[[row_idx]]
-            prob = abs((vec @ dm.mat @ vec.conj().T)[0, 0])
-            if fs.n >= self.min_detected_photons_filter:
-                res_bsd[fs] += prob
-            else:
+        for fs, prob in zip(dm.inverse_index, dm.mat.diagonal().real):
+            if fs.n < self.min_detected_photons_filter:
                 physical_perf -= prob
+        physical_perf = max(physical_perf, 0)  # Avoids negative values due to rounding errors
 
-        res_bsd, logical_perf_coeff = post_select_distribution(
-            res_bsd, self._postselect, self._heralds, self._keep_heralds)
-        return self.format_results(res_bsd, physical_perf, self._logical_perf * logical_perf_coeff)
+        input_list = self._get_density_matrix_input_list(dm)
+        output_index = self._get_density_matrix_output_index(dm)
+        u_evolve = self._construct_evolve_operator(input_list, dm, output_index)
+
+        # Diagonal of u_evolve @ dm.mat @ u_evolve^dagger
+        probs = (u_evolve @ dm.mat).multiply(u_evolve.conj()).sum(axis=1).real
+
+        n_removed = 0 if self._keep_heralds else self._n_heralds
+        res_bsd = BSDistribution()
+        for fs, idx in output_index.items():
+            if probs[idx] > 0 and fs.n + n_removed >= self.min_detected_photons_filter:
+                res_bsd[fs] = probs[idx]
+
+        self._logical_perf = 0
+        if len(res_bsd):
+            self._logical_perf = sum(res_bsd.values()) / physical_perf
+            res_bsd.normalize()
+        return self.format_results(res_bsd, physical_perf, self._logical_perf)
 
     def _evolve_no_compute(self, decomposed_input, n_photons):
         """Uses the cached results to compute the evolution of the state described in decomposed_input"""
@@ -818,10 +825,12 @@ class Simulator(ISimulator):
 
     def evolve_density_matrix(self, dm: DensityMatrix) -> DensityMatrix:
         """
-        Compute the DensityMatrix evolved from "dm" through a linear optics circuit
+        Compute the DensityMatrix evolved from "dm" through a linear optics circuit.
+        If the simulator has logical selection, the performance is stored in self.logical_perf, and only the states
+        matching the logical selection are kept. In that case, the resulting DensityMatrix is normalized.
 
         :param dm: The density Matrix to evolve
-        :return: The evolved DensityMatrix
+        :return: The evolved DensityMatrix. If the simulator discards the heralds, it does not contain the heralded modes
         """
         if self._backend._masks_str is not None:
             self._backend.clear_mask()
@@ -832,16 +841,34 @@ class Simulator(ISimulator):
         # Establishing the set of FockState to evolve
         input_list = self._get_density_matrix_input_list(dm)
 
-        u_evolve = self._construct_evolve_operator(input_list, dm)
+        output_index = self._get_density_matrix_output_index(dm)
+        u_evolve = self._construct_evolve_operator(input_list, dm, output_index)
 
         inter_matrix = u_evolve @ extract_upper_triangle(dm.mat) @ u_evolve.T.conj()
         out_matrix = inter_matrix + inter_matrix.T.conjugate(copy=False)
 
-        return DensityMatrix(out_matrix, index=dm.index, check_hermitian=False)
+        self._logical_perf = 1
+        if self._heralds or self._postselect.has_condition:
+            selected = out_matrix.trace().real
+            self._logical_perf = selected / dm.mat.trace().real
+            if selected > 0:
+                out_matrix = out_matrix / selected
 
-    def _construct_evolve_operator(self, input_list: list[BasicState], dm: DensityMatrix) -> csc_array:
+        return DensityMatrix(out_matrix, index=output_index, check_hermitian=False)
+
+    def _get_density_matrix_output_index(self, dm: DensityMatrix) -> FockBasis:
+        """
+        get the basis in which the evolved DensityMatrix is expressed
+        """
+        if self._heralds and not self._keep_heralds:
+            return FockBasis(dm.m - len(self._heralds), max(dm.n_max - self._n_heralds, 0))
+        return dm.index
+
+    def _construct_evolve_operator(self, input_list: list[BasicState], dm: DensityMatrix,
+                                   output_index: FockBasis) -> csc_array:
         """
             construct the evolution operator needed to perform evolve_density_matrix.
+            If the simulator has logical selection, the operator includes the projection on the selected states.
             Stores it in a csc sparse_matrix
         """
 
@@ -852,9 +879,11 @@ class Simulator(ISimulator):
         for i, fs in enumerate(dm.inverse_index):
             if fs in input_list:
                 output_sv = self.evolve(fs)
+                # evolve normalizes the selected state: restore its weight relative to the other input states
+                weight = sqrt(self._logical_perf)
                 for state, amplitude in output_sv:
-                    u_evolve_data.append(amplitude)
-                    u_evolve_indices.append(dm.index[state])
+                    u_evolve_data.append(weight * amplitude)
+                    u_evolve_indices.append(output_index[state])
                     nnz_count += 1
             u_evolve_indptr.append(nnz_count)
 
@@ -862,7 +891,7 @@ class Simulator(ISimulator):
         u_evolve = csc_array((u_evolve_data,
                               u_evolve_indices,
                               u_evolve_indptr),
-                             shape=dm.shape)
+                             shape=(len(output_index), dm.size))
         return u_evolve
 
     @staticmethod
@@ -972,10 +1001,6 @@ class ExqaliburSimulator(Simulator):
         Simulator.precision.fset(self, value)
         self._sim.rel_precision = value
 
-    @property
-    def logical_perf(self):
-        return self._sim.get_logical_perf()
-
     def probs_svd(self,
                 input_dist: SVDistribution | tuple[Source, FockState],
                 detectors: list[IDetector | None] = None,
@@ -1017,6 +1042,7 @@ class ExqaliburSimulator(Simulator):
                 raise
 
         res = BSDistribution(res)
+        self._logical_perf = self._sim.get_logical_perf()
 
         self.log_resources(sys._getframe().f_code.co_name, {'n': n})
-        return self.format_results(res, self._sim.get_physical_perf(), self._sim.get_logical_perf())
+        return self.format_results(res, self._sim.get_physical_perf(), self._logical_perf)

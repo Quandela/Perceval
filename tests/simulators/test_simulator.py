@@ -33,8 +33,8 @@ from flaky import flaky
 import pytest
 
 from perceval import catalog, NoisyFockState
-from perceval.backends import AStrongSimulationBackend, SLOSBackend
-from perceval.simulators import Simulator
+from perceval.backends import AStrongSimulationBackend, SLAPBackend, SLOSBackend
+from perceval.simulators import ExqaliburSimulator, Simulator
 from perceval.components import Circuit, BS, PS, Source, unitary_components
 from perceval.utils import BasicState, BSDistribution, StateVector, SVDistribution, PostSelect, Matrix, DensityMatrix
 
@@ -453,3 +453,68 @@ def test_probs_density_matrix():
 
     for key, value in probs_2.items():
         assert probs_1[key] == pytest.approx(value, rel=1e-4)
+
+
+def get_selection_setup(simulator, keep_heralds):
+    circuit = Circuit(3) // BS.H(theta=0.8) // (1, BS.Rx(theta=1.3, phi_tr=0.4)) // (0, BS.Ry(theta=2.1))
+    simulator.set_circuit(circuit)
+    simulator.compute_physical_logical_perf(True)
+    simulator.keep_heralds(keep_heralds)
+
+    # Superposition inside a mixed state, with different numbers of photons
+    sv = StateVector([1, 1, 0]) + 0.5j * StateVector([1, 0, 1])
+    svd = SVDistribution({sv: 0.5, StateVector([0, 2, 0]): 0.3, StateVector([0, 1, 0]): 0.2})
+    return svd, DensityMatrix.from_svd(svd)
+
+
+SELECTIONS = [
+    ({0: 1}, "", 0),
+    ({}, "[1,2]==1", 0),
+    ({2: 0}, "[0]<2", 0),
+    ({0: 1}, "", 1),
+    ({0: 3}, "", 0),  # Can't be satisfied
+]
+
+
+@pytest.mark.parametrize("simulator", [Simulator(SLOSBackend()), ExqaliburSimulator(SLAPBackend())])
+@pytest.mark.parametrize("keep_heralds", [True, False])
+@pytest.mark.parametrize("heralds, postselect, min_photons", SELECTIONS)
+def test_probs_density_matrix_with_selection(simulator, keep_heralds, heralds, postselect, min_photons):
+    svd, dm = get_selection_setup(simulator, keep_heralds)
+    simulator.set_selection(min_photons, PostSelect(postselect), heralds)
+
+    expected = simulator.probs_svd(svd)
+    result = simulator.probs_density_matrix(dm)
+
+    assert set(result["results"].keys()) == set(expected["results"].keys())
+    for state, prob in expected["results"].items():
+        assert result["results"][state] == pytest.approx(prob)
+    for perf in ("global_perf", "physical_perf", "logical_perf"):
+        assert result[perf] == pytest.approx(expected[perf])
+
+
+@pytest.mark.parametrize("simulator", [Simulator(SLOSBackend()), ExqaliburSimulator(SLAPBackend())])
+@pytest.mark.parametrize("keep_heralds", [True, False])
+@pytest.mark.parametrize("heralds, postselect", [selection[:2] for selection in SELECTIONS[:3]])
+def test_evolve_density_matrix_with_selection(simulator, keep_heralds, heralds, postselect):
+    svd, dm = get_selection_setup(simulator, keep_heralds)
+    # evolve_svd filters on the number of photons, including the heralds, while evolve_density_matrix does not
+    simulator.set_selection(-sum(heralds.values()), PostSelect(postselect), heralds)
+
+    evolved_dm = simulator.evolve_density_matrix(dm)
+    logical_perf = simulator.logical_perf
+    expected = simulator.evolve_svd(svd)
+
+    assert logical_perf == pytest.approx(expected["logical_perf"])
+    assert evolved_dm.mat.trace() == pytest.approx(1)
+    expected_dm = DensityMatrix.from_svd(expected["results"], index=evolved_dm.index)
+    assert abs(evolved_dm.mat - expected_dm.mat).max() == pytest.approx(0, abs=1e-6)
+
+
+def test_evolve_density_matrix_impossible_selection():
+    sim = Simulator(SLOSBackend())
+    _, dm = get_selection_setup(sim, True)
+    sim.set_heralds({0: 3})
+
+    assert sim.evolve_density_matrix(dm).mat.nnz == 0
+    assert sim.logical_perf == 0
