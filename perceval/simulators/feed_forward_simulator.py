@@ -103,7 +103,7 @@ class FFSimulator(ISimulator):
         else:
             n = input_state.n_max
             m = input_state.m
-        intermediate_progress = 1 / n ** len(measured_modes)
+        intermediate_progress = 1 / max(n, 1) ** len(measured_modes)  # n is 0 for a vacuum input
         prog_cb = partial_progress_callable(progress_callback, max_val=intermediate_progress)
 
         default_res = self._simulate(input_state, components, m, detectors, prog_cb, new_heralds=new_heralds)

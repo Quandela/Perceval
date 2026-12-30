@@ -29,7 +29,7 @@
 
 import pytest
 
-from perceval import SLOSBackend, BasicState, BSDistribution, NoiseModel, PostSelect
+from perceval import SLOSBackend, BasicState, BSDistribution, NoiseModel, PostSelect, SVDistribution
 from perceval.algorithm import Sampler
 from perceval.components import BS, Circuit, FFCircuitProvider, Detector, PERM, catalog
 from perceval.simulators import FFSimulator
@@ -50,6 +50,16 @@ def test_basic_circuit():
     assert sim.probs(BasicState([1, 0, 0, 1]))[BasicState([1, 0, 0, 1])] == pytest.approx(1.)
     assert sim.probs(BasicState([0, 1, 1, 0]))[BasicState([0, 1, 0, 1])] == pytest.approx(1.)
     assert sim.probs(BasicState([0, 1, 0, 1]))[BasicState([0, 1, 1, 0])] == pytest.approx(1.)
+
+
+def test_vacuum_input():
+    set_config = FFCircuitProvider(1, 0, Circuit(1)).add_configuration([0], PERM([1, 0]))
+    sim.set_circuit([((0,), set_config)])
+
+    for progress_callback in (None, lambda progress, message: None):
+        res = sim.probs_svd(SVDistribution(BasicState([0, 0, 0])), progress_callback=progress_callback)
+        assert_bsd_close(res["results"], BSDistribution(BasicState([0, 0, 0])))
+        assert res["global_perf"] == pytest.approx(1)
 
 
 def test_cascade():
