@@ -29,9 +29,9 @@
 from copy import copy
 
 from .simulator_interface import ASimulatorDecorator
-from ._simulator_utils import _retrieve_mode_count, _unitary_components_to_circuit
+from ._simulator_utils import _retrieve_mode_count, _trace_out_modes, _unitary_components_to_circuit
 from perceval.components import ACircuit, PERM, TD, IDetector
-from perceval.utils import FockState, BSDistribution, StateVector, global_params, PostSelect
+from perceval.utils import FockState, BSDistribution, StateVector, SVDistribution, global_params, PostSelect
 
 from enum import Enum
 
@@ -121,6 +121,9 @@ class DelaySimulator(ASimulatorDecorator):
                 reduced_out_state = out_state[m[0]:m[1]]
                 output += probampli * reduced_out_state
         return output
+
+    def _split_output_sv(self, sv: StateVector) -> SVDistribution:
+        return _trace_out_modes(sv, *self._mode_range())
 
     def _transmit_heralds_postselect(self):
         heralds = {}

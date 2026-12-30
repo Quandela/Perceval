@@ -51,7 +51,18 @@ Time Delay and Loss
 -------------------
 
 If you have :code:`TD` components or :code:`LC` components, the number of photons will not be conserved.
-You can still use :code:`evolve`, but you could expect strange results (do it at your own risks).
+The output state is then a mixed state, even for a pure input state.
+Use :code:`evolve_svd` to compute it: it returns the same kind of dictionary as :code:`probs_svd`,
+in which :code:`results` is a :code:`SVDistribution`.
+
+>>> import perceval as pcvl
+>>> components = [((0, 1), pcvl.BS()), ((0,), pcvl.LC(0.2)), ((0, 1), pcvl.BS())]
+>>> simulator = pcvl.SimulatorFactory.build(components, "SLOS")
+>>> output = simulator.evolve_svd(pcvl.BasicState([1, 0]))["results"]
+>>> density_matrix = pcvl.DensityMatrix.from_svd(output)
+
+You can still use :code:`evolve`, but you could expect strange results (do it at your own risks),
+as a single :code:`StateVector` can't represent a mixed state.
 
 Feed-forward
 ------------

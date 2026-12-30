@@ -30,7 +30,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from perceval.components import ACircuit, IDetector
-from perceval.utils import BSDistribution, StateVector, SVDistribution, PostSelect, post_select_distribution, \
+from perceval.utils import BasicState, BSDistribution, StateVector, SVDistribution, PostSelect, post_select_distribution, \
     post_select_statevector, filter_distribution_photon_count, ProgressCallback
 
 
@@ -162,12 +162,31 @@ class ASimulatorDecorator(ISimulator, ABC):
     def _postprocess_sv_impl(self, sv: StateVector) -> StateVector:
         pass
 
+    def _split_output_sv(self, sv: StateVector) -> SVDistribution:
+        """
+        Convert an output of the next layer to the original modes. The result is a mixed state if information is lost.
+        Has to be overridden by simulators for which several output states correspond to the same state in the original
+        modes.
+        """
+        return SVDistribution(self._postprocess_sv_impl(sv))
+
     @abstractmethod
     def _prepare_detectors_impl(self, detectors: list[IDetector]) -> list[IDetector] | None:
         pass
 
     def _transmit_heralds_postselect(self):
         pass
+
+    def _prepare_selection(self):
+        """Transmit the logical selection to the next layer when it is possible"""
+        if not self._can_transmit_selection:
+            return
+        if self._compute_physical_logical_perf:
+            # The physical filter of this layer has to be applied before the logical selection, so the next layer must
+            # not select anything (including with a selection transmitted by a previous simulation)
+            self._simulator.set_selection(postselect=PostSelect(), heralds={})
+        else:
+            self._transmit_heralds_postselect()
 
     def _prepare_detectors(self, detectors: list[IDetector] = None) -> list[IDetector] | None:
         if detectors is None:
@@ -211,8 +230,7 @@ class ASimulatorDecorator(ISimulator, ABC):
         return results
 
     def probs_svd(self, svd: SVDistribution, detectors=None, progress_callback: ProgressCallback = None) -> dict:
-        if not self._simulator._compute_physical_logical_perf and self._can_transmit_selection:
-            self._transmit_heralds_postselect()
+        self._prepare_selection()
         probs = self._simulator.probs_svd(self._prepare_input(svd),
                                           detectors=self._prepare_detectors(detectors),
                                           progress_callback=progress_callback)
@@ -226,6 +244,53 @@ class ASimulatorDecorator(ISimulator, ABC):
     def evolve(self, input_state) -> StateVector:
         results = self._simulator.evolve(self._prepare_input(input_state))
         return self._postprocess_sv(results)
+
+    def evolve_svd(self,
+                   svd: SVDistribution | StateVector | BasicState,
+                   progress_callback: ProgressCallback = None) -> dict:
+        """
+        Compute the output mixed state. Contrary to :code:`evolve`, it is exact when photons leave the original modes
+        (losses or time delays), as the output is then a mixed state even for a pure input state.
+
+        :param svd: The input StateVector distribution
+        :param progress_callback: A function with the signature `func(progress: float, message: str)`
+        :return: A dictionary of the form { "results": SVDistribution, "global_perf": float }
+
+            * results is the post-selected output SVDistribution
+            * global_perf is the probability that a state is selected
+            * physical_perf and logical_perf are also present if they were requested using compute_physical_logical_perf
+        """
+        if not isinstance(svd, SVDistribution):
+            svd = SVDistribution(svd)
+
+        self._prepare_selection()
+        evolved = self._simulator.evolve_svd(self._prepare_input(svd), progress_callback=progress_callback)
+
+        results = SVDistribution()
+        physical_perf = 0
+        global_perf = 0
+        for expanded_sv, expanded_prob in evolved['results'].items():
+            for sv, prob in self._split_output_sv(expanded_sv).items():
+                # Same convention as Simulator.evolve_svd: reject if any of the components doesn't have enough photons
+                if min(sv.n) < self.min_detected_photons_filter:
+                    continue
+                prob *= expanded_prob
+                physical_perf += prob
+                sv, logical_perf = post_select_statevector(sv, self._postselect, self._heralds, self._keep_heralds)
+                if logical_perf > 0:
+                    global_perf += prob * logical_perf
+                    if sv.m != 0:
+                        results[sv] += prob * logical_perf
+
+        if len(results):
+            results.normalize()
+
+        if self._compute_physical_logical_perf:
+            logical_perf = global_perf / physical_perf if physical_perf > 0 else 0
+            return self.format_results(results,
+                                       evolved['physical_perf'] * physical_perf,
+                                       evolved['logical_perf'] * logical_perf)
+        return self.format_results(results, evolved['global_perf'], global_perf)
 
     def set_min_detected_photons_filter(self, value: int):
         super().set_min_detected_photons_filter(value)
