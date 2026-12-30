@@ -29,12 +29,12 @@
 
 import pytest
 from perceval import Processor, Unitary, LC, Matrix, BSDistribution, BasicState, NoiseModel, Detector, SVDistribution, \
-    PostSelect, post_select_distribution
+    PostSelect, post_select_distribution, BS, Circuit, DensityMatrix, StateVector
 from perceval.algorithm import Sampler
 from perceval.simulators.loss_simulator import LossSimulator
 from perceval.simulators.simulator import Simulator
 from perceval.backends._slos import SLOSBackend
-from .._test_utils import assert_bsd_close
+from .._test_utils import assert_bsd_close, assert_svd_close
 
 U = Matrix.random_unitary(2)
 loss = .3
@@ -170,3 +170,98 @@ def test_logical_selection():
 
     assert_bsd_close(theo_filtered, filtered)
     assert theo_perf == pytest.approx(perf)
+
+
+def get_lossy_simulator(keep_heralds=True, perf=False):
+    simulator = LossSimulator(Simulator(SLOSBackend()))
+    simulator.set_circuit([((0, 1), BS.H(theta=0.8)),
+                           ((0,), LC(0.3)),
+                           ((1, 2), BS.Rx(theta=1.3, phi_tr=0.4)),
+                           ((1,), LC(0.6)),
+                           ((0, 1), BS.Ry(theta=2.1))])
+    simulator.keep_heralds(keep_heralds)
+    simulator.compute_physical_logical_perf(perf)
+    return simulator
+
+
+def test_evolve_svd_single_photon():
+    simulator = LossSimulator(Simulator(SLOSBackend()))
+    simulator.set_circuit([((0, 1), BS.H()), ((0,), LC(loss)), ((1,), LC(loss))])
+
+    res = simulator.evolve_svd(BasicState([1, 0]))
+
+    # The vacuum is not superposed with the state in which the photon is not lost
+    expected = SVDistribution({StateVector([1, 0]) + StateVector([0, 1]): 1 - loss, StateVector([0, 0]): loss})
+    assert_svd_close(res["results"], expected)
+    assert res["global_perf"] == pytest.approx(1)
+
+
+def test_evolve_svd_density_matrix():
+    # Compare with the density matrix formalism
+    input_sv = StateVector([1, 1, 0]) + 0.5j * StateVector([1, 0, 1])
+    input_svd = SVDistribution({input_sv: 0.6, StateVector([0, 2, 0]): 0.4})
+    res = get_lossy_simulator().evolve_svd(input_svd)["results"]
+
+    dm = DensityMatrix.from_svd(input_svd)
+    simulator = Simulator(SLOSBackend())
+    for circuit, lossy_mode, prob in [(Circuit(3) // BS.H(theta=0.8), 0, 0.3),
+                                      (Circuit(3) // (1, BS.Rx(theta=1.3, phi_tr=0.4)), 1, 0.6),
+                                      (Circuit(3) // BS.Ry(theta=2.1), None, None)]:
+        simulator.set_circuit(circuit)
+        dm = simulator.evolve_density_matrix(dm)
+        if lossy_mode is not None:
+            dm.apply_loss(lossy_mode, prob)
+
+    difference = DensityMatrix.from_svd(res, index=dm.index).mat - dm.mat
+    assert abs(difference).max() == pytest.approx(0, abs=1e-6)
+
+
+@pytest.mark.parametrize("perf", [True, False])
+@pytest.mark.parametrize("keep_heralds", [True, False])
+@pytest.mark.parametrize("heralds, postselect, min_photons", [
+    ({}, "", 0), ({}, "", 2), ({0: 1}, "", 0), ({0: 1}, "", 1), ({2: 0}, "[1]>0", 1)])
+def test_evolve_svd_selection(perf, keep_heralds, heralds, postselect, min_photons):
+    simulator = get_lossy_simulator(keep_heralds, perf)
+    simulator.set_selection(min_photons, PostSelect(postselect), heralds)
+    svd = SVDistribution({StateVector([1, 1, 0]): 0.6, StateVector([0, 1, 1]): 0.4})
+
+    res = simulator.evolve_svd(svd)
+    expected = simulator.probs_svd(svd)
+
+    assert res.keys() == expected.keys()
+    for key in expected.keys() - {"results"}:
+        assert res[key] == pytest.approx(expected[key])
+
+    probs = BSDistribution()
+    for sv, prob in res["results"].items():
+        for state, amplitude in sv:
+            probs[state] += prob * abs(amplitude) ** 2
+    assert_bsd_close(probs, expected["results"])
+
+
+def test_evolve_svd_impossible_selection():
+    simulator = get_lossy_simulator(perf=True)
+    simulator.set_heralds({0: 3})
+
+    res = simulator.evolve_svd(BasicState([1, 1, 0]))
+
+    assert len(res["results"]) == 0
+    assert res["global_perf"] == 0
+
+
+@pytest.mark.parametrize("previous_postselect", ["[0]==1", "[0]==0"])
+def test_probs_svd_does_not_depend_on_previous_simulation(previous_postselect):
+    svd = SVDistribution(BasicState([1, 1, 0]))
+    simulator = get_lossy_simulator(perf=True)
+    simulator.set_selection(1, PostSelect("[0]==1"), {})
+    expected = simulator.probs_svd(svd)
+
+    simulator = get_lossy_simulator(perf=True)
+    simulator.set_selection(1, PostSelect(previous_postselect), {})
+    simulator.probs(BasicState([1, 1, 0]))
+    simulator.set_selection(1, PostSelect("[0]==1"), {})
+    res = simulator.probs_svd(svd)
+
+    assert_bsd_close(res["results"], expected["results"])
+    for perf in ("global_perf", "physical_perf", "logical_perf"):
+        assert res[perf] == pytest.approx(expected[perf])

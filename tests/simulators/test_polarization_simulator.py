@@ -114,6 +114,10 @@ def test_polarization_evolve():
     expected = StateVector(AnnotatedFockState("|{P:H}>")) - StateVector(AnnotatedFockState("|{P:V}>"))
     assert_sv_close(sv_out, expected)
 
+    evolved_svd = psimu.evolve_svd(input_state)["results"]
+    assert len(evolved_svd) == 1
+    assert_sv_close(next(iter(evolved_svd)), expected)
+
 
 @pytest.mark.parametrize("backend_name", ["Naive", "SLOS", "MPS"])
 def test_polarization_circuit_0(backend_name):

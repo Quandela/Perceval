@@ -31,7 +31,7 @@ from perceval.simulators.delay_simulator import _retrieve_mode_count, DelaySimul
 from perceval.simulators.simulator import Simulator
 from perceval.backends import SLOSBackend
 from perceval.components import Circuit, BS, TD
-from perceval.utils import BasicState, BSDistribution, PostSelect
+from perceval.utils import BasicState, BSDistribution, DensityMatrix, PostSelect, StateVector
 
 import pytest
 
@@ -193,3 +193,28 @@ def test_delay_transitive_mode_coupling():
         BasicState([0, 0, 2]): 1 / 32,
     })
     assert_bsd_close(res, expected)
+
+
+def test_evolve_svd():
+    simulator = DelaySimulator(Simulator(SLOSBackend()))
+    simulator.set_circuit([((0, 1), BS.H()), ((0,), TD(1)), ((0, 1), BS.H())])
+
+    res = simulator.evolve_svd(BasicState([1, 0]))
+
+    # In each time bin, a photon can come from the delayed path, and another one from the direct path.
+    # They were emitted at different times, so the states where only one of them is present are not superposed.
+    delayed = StateVector([1, 0]) + StateVector([0, 1])
+    direct = StateVector([1, 0]) - StateVector([0, 1])
+    both = StateVector([2, 0]) - StateVector([0, 2])
+    expected = SVDistribution({StateVector([0, 0]): 0.25, delayed: 0.25, direct: 0.25, both: 0.25})
+    # Several output states only differ by a global phase, so the density matrices are compared
+    difference = DensityMatrix.from_svd(res["results"]).mat - DensityMatrix.from_svd(expected).mat
+    assert abs(difference).max() == pytest.approx(0, abs=1e-6)
+    assert res["global_perf"] == pytest.approx(1)
+
+    simulator.set_selection(postselect=PostSelect("[1]>0"))
+    simulator.set_min_detected_photons_filter(2)
+    res = simulator.evolve_svd(BasicState([1, 0]))
+    assert len(res["results"]) == 1
+    assert list(next(iter(res["results"])).keys()) == [BasicState([0, 2])]
+    assert res["global_perf"] == pytest.approx(0.125)

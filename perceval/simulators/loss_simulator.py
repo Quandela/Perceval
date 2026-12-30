@@ -28,9 +28,9 @@
 # SOFTWARE.
 
 from .simulator_interface import ASimulatorDecorator
-from ._simulator_utils import _retrieve_mode_count, _unitary_components_to_circuit
+from ._simulator_utils import _retrieve_mode_count, _trace_out_modes, _unitary_components_to_circuit
 from perceval.components import ACircuit, LC, PERM, BS, IDetector
-from perceval.utils import FockState, BSDistribution, StateVector
+from perceval.utils import FockState, BSDistribution, StateVector, SVDistribution
 
 
 class LossSimulator(ASimulatorDecorator):
@@ -67,6 +67,9 @@ class LossSimulator(ASimulatorDecorator):
             reduced_out_state = out_state[0:self._original_m]
             output += probampli*reduced_out_state
         return output
+
+    def _split_output_sv(self, sv: StateVector) -> SVDistribution:
+        return _trace_out_modes(sv, 0, self._original_m)
 
     def _transmit_heralds_postselect(self):
         self._simulator.set_selection(postselect=self._postselect, heralds=self._heralds)

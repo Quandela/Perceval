@@ -145,6 +145,28 @@ def _split_by_photon_and_tag_count(sv: StateVector) -> SVDistribution:
 
     return res
 
+
+def _trace_out_modes(sv: StateVector, first_mode: int, last_mode: int) -> SVDistribution:
+    """
+    Compute the mixed state obtained by keeping only the modes in [first_mode, last_mode[ of a state vector.
+
+    The components of the state vector stay superposed only if they have the same state in the removed modes.
+    """
+    components = defaultdict(lambda: [StateVector(), 0])  # State and prob
+    for state, pa in sv:
+        removed_state = (state[0:first_mode], state[last_mode:state.m])
+        component = components[removed_state]
+        component[0] += pa * state[first_mode:last_mode]
+        component[1] += abs(pa) ** 2
+
+    res = SVDistribution()
+    for state, prob in components.values():
+        state.normalize()
+        res[state] += prob
+
+    return res
+
+
 def _list_merge(distributions: list[Iterable[tuple[FockState, float]]], prob_threshold: float = 0) -> dict[FockState, float]:
     # Note: the iterable must reset each time we call it
     if len(distributions) == 0:
